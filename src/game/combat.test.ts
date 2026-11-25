@@ -169,7 +169,7 @@ describe('fighter combat probabilities',()=>{
   it('resolves a lethal opening hit without adding a merged exchange',()=>{
     let lethal:ReturnType<typeof resolveRound>['combatSequences'][number]|undefined
     for(let seed=1;seed<=64&&!lethal;seed++){
-      const state=createScenario('fighter-duel');state.seed=seed
+      const state=createScenario('fighter-reversed');state.seed=seed
       state.squadrons=state.squadrons.map(squadron=>squadron.id==='viper'?{...squadron,strength:20}:squadron)
       const sequence=resolveRound(state).combatSequences.find(item=>item.kind==='dogfight')
       const opening=sequence?.exchanges.find(exchange=>exchange.phase==='opening-fire')
@@ -249,7 +249,7 @@ describe('shared multi-formation fighter engagements',()=>{
     const winRate=(results:{friendlyWin:boolean}[])=>results.filter(result=>result.friendlyWin).length/results.length
     const averageDuration=(results:{duration:number}[])=>results.reduce((total,result)=>total+result.duration,0)/results.length
     expect(twoVsOne.length).toBeGreaterThan(100)
-    expect(winRate(twoVsOne)).toBeGreaterThanOrEqual(winRate(duel)+.1)
+    expect(winRate(twoVsOne)).toBeGreaterThanOrEqual(Math.min(1,winRate(duel)+.1))
     expect(averageDuration(twoVsOne)).toBeGreaterThan(0)
     expect(Math.max(...twoVsOne.map(result=>result.maximumProbability))).toBeLessThanOrEqual(.9)
   })

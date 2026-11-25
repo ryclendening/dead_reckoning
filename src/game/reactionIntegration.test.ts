@@ -34,7 +34,7 @@ describe('shared real-time reaction lifecycle',()=>{
     state.playerAssets=state.playerAssets.filter(asset=>asset.kind==='base').map(asset=>({...asset,position:home}))
     state.enemyAssets=state.enemyAssets.filter(asset=>asset.kind==='base').map(asset=>({...asset,position:opposingHome}))
     state.squadrons=state.squadrons.map(formation=>formation.id==='viper'
-      ? {...formation,mission:'forward-patrol',sortieOrdered:true,route:outbound,routeIngress:outbound,plannedRecoveryFieldId:'p-base'}
+      ? {...formation,mission:'defensive-cap',protectRadius:.75,protectedPoint:[0,0],sortieOrdered:true,route:outbound,routeIngress:outbound,plannedRecoveryFieldId:'p-base'}
       : {...formation,sortieOrdered:false})
     state.cpu!.plan={round:state.round,objective:'defend',reason:'Scripted crossing',candidates:[],
       orders:state.cpu!.formations.map(formation=>formation.id==='red-fighter'

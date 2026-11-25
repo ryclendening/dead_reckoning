@@ -72,11 +72,11 @@ export function capMayContinuePursuit(squadron:Squadron,point:Point){
   return area?.kind==='circle'&&distance(area.center,point)<=area.radius+DEFENSIVE_CAP_PURSUIT_BUFFER+1e-9
 }
 
-/** Shared marked-edge leash for Protect and Patrol pursuits. */
-export function mayContinueMissionPursuit(squadron:Squadron,point:Point,protectedPosition?:Point){
+/** Protect always has a leash. Patrol's corridor constrains radar-only contacts. */
+export function mayContinueMissionPursuit(squadron:Squadron,point:Point,protectedPosition?:Point,source:'visual'|'radar'='radar'){
   const area=fighterResponsibilityFor(squadron,protectedPosition)
   if(area?.kind==='circle')return distance(area.center,point)<=area.radius+DEFENSIVE_CAP_PURSUIT_BUFFER+1e-9
-  if(area?.kind==='corridor')return responsibilityContains(area,point)
+  if(area?.kind==='corridor')return source==='visual'||responsibilityContains(area,point)
   return false
 }
 
@@ -115,10 +115,11 @@ export function estimateEscortCoverage({escortRoute,protectedRoute,escortSpeed,p
   return {percent,fullyCovered:percent>=99,recoveryFeasible:feasible&&escortTravel+distance(escortPosition,recoveryPoint)<=maxDistance+.001}
 }
 
-export function nearestResponsibleContact<T extends {id:string;position:Point;identifiedRole?:Role}>(squadron:Squadron,from:Point,contacts:T[],isReachable:(contact:T)=>boolean,protectedPosition?:Point){
+export function nearestResponsibleContact<T extends {id:string;position:Point;identifiedRole?:Role;source?:'visual'|'radar'}>(squadron:Squadron,from:Point,contacts:T[],isReachable:(contact:T)=>boolean,protectedPosition?:Point){
   const responsibility=fighterResponsibilityFor(squadron,protectedPosition)
   return contacts
-    .filter(contact=>responsibility&&responsibilityContains(responsibility,contact.position)&&isReachable(contact))
+    .filter(contact=>responsibility&&(responsibilityContains(responsibility,contact.position)
+      ||responsibility.kind==='corridor'&&contact.source==='visual')&&isReachable(contact))
     .sort((left,right)=>{
       if(squadron.mission==='forward-patrol'){
         const fighterPriority=Number(right.identifiedRole==='fighter')-Number(left.identifiedRole==='fighter')

@@ -172,6 +172,7 @@ export interface FighterPositionalAssessment {
   participantPosition: Point; participantHeading: Point; opponentPosition: Point; opponentHeading: Point
   evaluation: FighterPositionalEvaluation
 }
+export type FighterOpeningPosition = Pick<FighterPositionalAssessment,'participantId'|'opponentId'|'classification'>
 export interface FighterEngagementRecord {
   schemaVersion: 1
   sides: Record<FighterEngagementSide,string[]>
@@ -197,6 +198,7 @@ export interface ActiveDogfightPresentation {
   location: Point
   start: number
   mergedAt?: number
+  openingPositions?: FighterOpeningPosition[]
 }
 export interface WeaponEffect {
   id: string; kind: WeaponKind; sourceId: string; targetId: string; start: number; end: number

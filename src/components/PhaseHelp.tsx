@@ -20,6 +20,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
     tips: [
       ['Choose a formation', 'Tap the aircraft count above a runway, then choose a formation from the fan. Use the Airfield map control to find a runway. Tap the runway itself to set a destination while editing.'],
       ['Fighter orders', 'Tap the map to plot a patrol. Tap its last waypoint again to select it, then drag from it to size a Protect ring. Select P to resize the ring. Drag elsewhere to pan. Tap a friendly airfield for Transit or use Escort for a flight with a confirmed order.'],
+      ['Hunting and patrol time', 'Forward Patrol chases visible enemy aircraft and uses radar tracks inside the shaded corridor. Protect chases contacts inside its ring. Fighters repeat the patrol until they need the remaining fuel to land. Escorts also leave when the flight they’re protecting turns back.'],
       ['Inspect a site', 'Tap a site to see HP and status. A recovered Survey Pod flight reveals the site’s range ring, dated to the round it was surveyed.'],
       ['Earn cash', 'Objectives shows the one-time payouts for destroying enemy defenses and recovering evidence of an upgrade.'],
       ['Ground targets', 'Tap a confirmed enemy site to finish a fighter’s approach as Ground Strike. Drag S inside the marked release circle to adjust. Bombers take up to three targets in tap order. Tap a selected site again to remove it.'],
@@ -35,6 +36,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
     tips: [
       ['Follow the action', 'Select a flight to track it. Free look lets you pan the map. Use 1× or 2× to change playback speed.'],
       ['Read contacts', 'Radar can show a track before its aircraft type is identified. Newly spotted ground sites appear while an aircraft can observe them.'],
+      ['Read the opening position', 'At the start of a dogfight, a green ring marks an advantageous approach and a dashed red ring marks a disadvantaged one.'],
       ['Watch for recovery', 'Passive recon turns back when it sees an enemy fighter or comes under ground fire. Flights must land to bring their new intelligence home.'],
     ],
   },

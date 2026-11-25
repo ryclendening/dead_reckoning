@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest'
 import {createMatch,enemyBaseFor} from './data'
 import {resolveRound} from './engine'
-import {generateRouteTemplate} from './routeTemplates'
+import {generateRouteTemplate,protectOrbit} from './routeTemplates'
 import {createScenario} from './scenarios'
 import type {Point} from './types'
 
@@ -76,6 +76,53 @@ describe('mission-based aircraft behavior',()=>{
     const firstIntercept=result.interceptPlans.find(plan=>plan.squadronId==='viper')
     expect(firstIntercept?.targetId).toBe('red-recon')
     expect(firstIntercept?.start).toBeLessThan(1.5)
+  })
+
+  it('leaves the radar corridor to intercept a visually detected crossing fighter',()=>{
+    const state=createMatch(7301,'medium',false)
+    const home:Point=[0,0],enemyHome:Point=[3,4]
+    const route:Point[]=[home,[8,0]]
+    const enemyRoute:Point[]=[enemyHome,[3,-8],enemyHome]
+    state.playerAssets=state.playerAssets.filter(asset=>asset.kind==='base').map(asset=>({...asset,position:home}))
+    state.enemyAssets=state.enemyAssets.filter(asset=>asset.kind==='base').map(asset=>({...asset,position:enemyHome}))
+    state.squadrons=state.squadrons.map(fighter=>fighter.id==='viper'
+      ?{...fighter,mission:'forward-patrol',route,routeIngress:route,sortieOrdered:true}
+      :{...fighter,sortieOrdered:false})
+    const cpu=state.cpu!
+    state.cpu={...cpu,plan:{round:state.round,objective:'patrol',reason:'Crossing contact',candidates:[],orders:cpu.formations.map(fighter=>fighter.id==='red-fighter'
+      ?{...fighter,mission:'transit',route:enemyRoute,routeIngress:enemyRoute,sortieOrdered:true}
+      :{...fighter,sortieOrdered:false})}}
+
+    const result=resolveRound(state)
+    const intercept=result.interceptPlans.find(plan=>plan.squadronId==='viper')
+    expect(intercept).toMatchObject({targetId:'red-fighter',source:'visual'})
+    const acquired=result.unitTracks.find(track=>track.unitId==='red-fighter')!.frames.find(frame=>frame.time===intercept!.start)
+    expect(acquired!.position[1]).toBeGreaterThan(2.5)
+    expect(result.combatSequences.some(sequence=>sequence.kind==='dogfight'&&sequence.participantIds.includes('viper'))).toBe(true)
+  })
+
+  it.each(['forward-patrol','defensive-cap'] as const)('repeats a %s circuit and saves fuel for the plotted return',mission=>{
+    const state=createScenario('fob-recovery')
+    const home=state.playerAssets.find(asset=>asset.kind==='base')!
+    const ingress:Point[]=[home.position,[home.position[0]+4,home.position[1]]]
+    const route=mission==='defensive-cap'?protectOrbit(ingress,1):generateRouteTemplate({
+      template:mission,ingress,maxDistance:40,bounds:state.world.bounds,
+    }).route
+    const returnVia:Point=[home.position[0]+2,home.position[1]+3]
+    state.squadrons=state.squadrons.map(fighter=>fighter.id==='viper'
+      ?{...fighter,mission,route,routeIngress:ingress,protectRadius:mission==='defensive-cap'?1:undefined,
+        plannedRecoveryFieldId:home.id,recoveryWaypoints:[returnVia]}
+      :fighter)
+
+    const result=resolveRound(state)
+    const frames=result.unitTracks.find(track=>track.unitId==='viper')!.frames
+    const orbitalPoint=route[ingress.length+16]
+    expect(frames.filter(frame=>frame.mode==='following-route'&&frame.position.every((n,index)=>n===orbitalPoint[index])).length).toBeGreaterThan(1)
+    expect(result.behaviorIntervals).toContainEqual(expect.objectContaining({unitId:'viper',mode:'recovering',reason:'fuel-reserve'}))
+    expect(frames.some(frame=>frame.mode==='recovering'&&frame.position.every((n,index)=>n===returnVia[index]))).toBe(true)
+    expect(frames.at(-1)).toMatchObject({mode:'recovered',position:home.position})
+    expect(frames.at(-1)!.traveledDistance).toBeGreaterThan(39)
+    expect(frames.at(-1)!.traveledDistance).toBeLessThanOrEqual(40.001)
   })
 
   it('breaks a CAP chase when the target leaves the defended area',()=>{

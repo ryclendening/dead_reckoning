@@ -15,8 +15,8 @@ export const ROUTE_TEMPLATES:RouteTemplateDefinition[]=[
   {id:'base-strike',label:'Ground Strike',shortLabel:'GROUND STRIKE',description:'Choose a confirmed ground target, then edit the ingress and place the strike point inside its six-unit release circle. Avoid voluntary air combat.',roles:['fighter'],requiresTarget:true},
   {id:'bomb',label:'Bomb',shortLabel:'BOMB',description:'Plot up to twelve route points. Tap up to three confirmed ground sites to add bomb releases along the route.',roles:['bomber'],requiresTarget:false},
   {id:'transit',label:'Transit',shortLabel:'TRANSIT',description:'Fly to a friendly airfield without diverting to intercept contacts.',roles:['fighter','recon','bomber'],requiresTarget:true},
-  {id:'defensive-cap',label:'Protect',shortLabel:'PROTECT',description:'Choose a friendly site, flight, or map point. Intercept threats inside the moving or fixed cover circle; break off at its marked edge.',roles:['fighter'],requiresTarget:true},
-  {id:'forward-patrol',label:'Forward Patrol',shortLabel:'FORWARD PATROL',description:'Hunt inside the corridor around the patrol route, then break pursuit at its marked edge. Shots +10 points; incoming hits +6 points.',roles:['fighter'],requiresTarget:true},
+  {id:'defensive-cap',label:'Protect',shortLabel:'PROTECT',description:'Intercept contacts inside the cover ring. Stay on station until it’s time to refuel, or follow a friendly flight on escort.',roles:['fighter'],requiresTarget:true},
+  {id:'forward-patrol',label:'Forward Patrol',shortLabel:'FORWARD PATROL',description:'Chase aircraft you see and radar tracks inside the shaded corridor. Patrol until it’s time to refuel. Shots +10 points; incoming hits +6 points.',roles:['fighter'],requiresTarget:true},
   {id:'search-area',label:'Recon',shortLabel:'RECON',description:'Plot a route to observe enemy sites and map terrain.',roles:['recon'],requiresTarget:true},
 ]
 
@@ -126,6 +126,14 @@ export function protectOrbit(ingress:Point[],radius:number):Point[]{
   if(!center||ingress.length<2)return ingress
   const {forward,side}=basis(ingress[0],center)
   return [...ingress,...patrolLoop(center,forward,side,radius,radius)]
+}
+
+export function patrolLoopStart(order:Squadron,route:Point[],bounds:RouteBounds):number|undefined{
+  if(order.role!=='fighter'||order.protectedTargetId||!['defensive-cap','forward-patrol'].includes(order.mission))return undefined
+  const start=order.routeIngress.length,loop=route.slice(start),first=loop[0],last=loop.at(-1)
+  if(start<2||loop.length<3||!last||distance(first,last)>.001||!within(first,bounds))return undefined
+  if(loop.some(waypoint=>within(waypoint,bounds)&&distance(waypoint,first)>.03))return start
+  return undefined
 }
 
 function build(template:MissionId,ingress:Point[],patternScale:number,cpuSearchSweep:boolean):Point[]{

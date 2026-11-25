@@ -1,4 +1,4 @@
-import type {CombatExchange,FighterCombatSequence,FighterEngagementParticipant} from './types'
+import type {CombatExchange,FighterCombatSequence,FighterEngagementParticipant,FighterOpeningPosition,RoundResult} from './types'
 
 export type FighterEngagementPresentationStage='opening-fire'|'merged'|'resolved'
 export type FighterEngagementCueTone='neutral'|'friendly'|'hostile'|'warning'
@@ -32,6 +32,26 @@ const fadeWindow=(seconds:number,start:number,end:number)=>{
 const latestAt=<T extends {time:number}>(items:T[],seconds:number)=>items.filter(item=>item.time<=seconds).at(-1)
 const openingExchange=(sequence:FighterCombatSequence)=>sequence.exchanges.find(exchange=>exchange.phase==='opening-fire')
 const participantLossAt=(sequence:FighterCombatSequence,exchange:CombatExchange)=>sequence.engagement.participants.some(participant=>participant.id===exchange.defenderId&&participant.finalDisposition==='destroyed'&&Math.abs(participant.exitedAt-exchange.time)<.001)
+
+export type OpeningPositionCue='advantage'|'disadvantage'
+
+export function openingPositionCuesAt(result:RoundResult|undefined,seconds:number,visible:(id:string)=>boolean){
+  const cues=new Map<string,OpeningPositionCue>()
+  const add=({participantId,opponentId,classification}:FighterOpeningPosition)=>{
+    if(classification==='neutral'||!visible(participantId)||!visible(opponentId))return
+    cues.set(participantId,classification==='disadvantaged'?'disadvantage':'advantage')
+  }
+  for(const engagement of result?.activeDogfights??[]){
+    if(seconds>=engagement.start&&engagement.mergedAt===undefined)engagement.openingPositions?.forEach(add)
+  }
+  for(const sequence of result?.combatSequences??[]){
+    if(sequence.kind!=='dogfight'||seconds<sequence.start||seconds>=sequence.end)continue
+    const merge=sequence.engagement.phases.find(phase=>phase.kind==='merged')
+    if(merge&&seconds>=merge.start)continue
+    sequence.engagement.positionalAssessments.filter(assessment=>assessment.evaluatedAt===sequence.start).forEach(add)
+  }
+  return cues
+}
 
 function numericalCueAt(sequence:FighterCombatSequence,seconds:number){
   const exchange=latestAt(sequence.exchanges.filter(item=>item.phase==='merged'&&item.numericalAssessment),seconds)

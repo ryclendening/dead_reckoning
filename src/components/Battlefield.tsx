@@ -21,7 +21,7 @@ import { EXECUTION_SECONDS } from '../game/engine'
 import { observedGroundSiteIdsAt, projectGroundAssetAt, projectFriendlyUnitAt, projectHostileUnitAt, sampleUnitTrack, sampleUnitTrackForRender, unitTrackFor, type HostileUnitProjection } from '../game/executionProjection'
 import { axialToPoint, HEX_RADIUS, snapToHex } from '../game/hex'
 import { deriveFogMaskSize, MAPPED_RADIUS, updateLiveFogMask, updatePersistentFogMask } from '../game/fog'
-import { fighterEngagementPresentationAt } from '../game/engagementPresentation'
+import { fighterEngagementPresentationAt, openingPositionCuesAt, type OpeningPositionCue } from '../game/engagementPresentation'
 import { deriveFlightGlyph } from '../game/flightGlyph'
 import { AirfieldAircraft } from './AirfieldAircraft'
 import { fighterResponsibilityFor } from '../game/missionResponsibility'
@@ -455,7 +455,13 @@ function ActivityGlyph3D({action}:{action:string}){
   </group></Billboard>
 }
 
-function Flight({squadron,route,frame,track,sceneClock,authoritativeSeconds,active,status,activeEvent,recoveryLabel,onInspect,selected=false}:{selected?:boolean;onInspect?:()=>void;squadron:Squadron;route:Point[];frame?:UnitFrame;track?:UnitTrack;sceneClock:FrameClock;authoritativeSeconds:number;active:boolean;status:FlightStatus;activeEvent?:CombatEvent;recoveryLabel?:string}){
+function OpeningPositionRing({cue,aircraft}:{cue:OpeningPositionCue;aircraft:number}){
+  const advantage=cue==='advantage'
+  return <Ring radius={aircraft>1 ? .95 : .62} color={advantage?'#83eb9f':'#ff7771'} opacity={.85}
+    lineWidth={1.8} dashed={!advantage}/>
+}
+
+function Flight({squadron,route,frame,track,sceneClock,authoritativeSeconds,active,status,activeEvent,recoveryLabel,openingPosition,onInspect,selected=false}:{openingPosition?:OpeningPositionCue;selected?:boolean;onInspect?:()=>void;squadron:Squadron;route:Point[];frame?:UnitFrame;track?:UnitTrack;sceneClock:FrameClock;authoritativeSeconds:number;active:boolean;status:FlightStatus;activeEvent?:CombatEvent;recoveryLabel?:string}){
   const ref=useRef<THREE.Group>(null)
   const modelRef=useRef<THREE.Group>(null)
   const reaction=useRef({id:'',age:2,kind:'none' as 'none'|'damage'|'strike'})
@@ -471,13 +477,14 @@ function Flight({squadron,route,frame,track,sceneClock,authoritativeSeconds,acti
     <group ref={modelRef}><AircraftFormation id={squadron.id} role={squadron.role} aircraft={Math.max(1,status.aircraft)} sceneClock={sceneClock} window={maneuverWindow}/>{status.hasDamage?<AircraftSmoke/>:null}</group>
     {active?<>
       <ActivityGlyph3D action={status.action}/>
+      {squadron.role==='fighter'&&openingPosition?<OpeningPositionRing cue={openingPosition} aircraft={status.aircraft}/>:null}
       {recoveryLabel&&!status.landed?<Billboard position={[0,.64,0]} follow lockZ={false}><Text fontSize={.16} color="#9ee6a8" anchorX="center" outlineWidth={.01} outlineColor="#102015">LANDING AT {recoveryLabel}</Text></Billboard>:null}
       {frame?<UnitCard3D data={aircraftCardData(squadron,frame,'friendly')!} selected={selected} color={friendly} position={[0,1.25,0]} onSelect={onInspect}/>:null}
     </>:null}
   </group>
 }
 
-function EnemyContact({flight,projection,status,track,sceneClock,authoritativeSeconds,activeEvent,onInspect,selected=false}:{selected?:boolean;onInspect?:()=>void;flight:EnemyFlight;projection:HostileUnitProjection;status:FlightStatus;track?:UnitTrack;sceneClock:FrameClock;authoritativeSeconds:number;activeEvent?:CombatEvent}){
+function EnemyContact({flight,projection,status,track,sceneClock,authoritativeSeconds,activeEvent,openingPosition,onInspect,selected=false}:{openingPosition?:OpeningPositionCue;selected?:boolean;onInspect?:()=>void;flight:EnemyFlight;projection:HostileUnitProjection;status:FlightStatus;track?:UnitTrack;sceneClock:FrameClock;authoritativeSeconds:number;activeEvent?:CombatEvent}){
   const ref=useRef<THREE.Group>(null)
   const modelRef=useRef<THREE.Group>(null)
   const reaction=useRef({id:'',age:2})
@@ -499,7 +506,7 @@ function EnemyContact({flight,projection,status,track,sceneClock,authoritativeSe
   return <group ref={ref} visible={status.aircraft>0||!!hitEvent} position={position}>
     <group ref={modelRef}><AircraftFormation id={flight.id} role={flight.role} aircraft={Math.max(1,status.aircraft)} enemy sceneClock={sceneClock} window={maneuverWindow}/>{status.hasDamage?<AircraftSmoke/>:null}</group>
     <UnitCard3D data={aircraftCardData(flight,frame,'visual',projection.trackId)!} selected={selected} color={contactColor} position={[0,1.36,0]} onSelect={onInspect}/>
-    <group position={[0,-.6,0]}><Ring radius={1.1} color={hostile} opacity={.3}/></group>
+    {flight.role==='fighter'&&openingPosition?<OpeningPositionRing cue={openingPosition} aircraft={status.aircraft}/>:<group position={[0,-.6,0]}><Ring radius={1.1} color={hostile} opacity={.3}/></group>}
   </group>
 }
 
@@ -655,6 +662,11 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
   const sceneClock=useSceneVisualClock(seconds,`${phase}:${executionResult?.round??'none'}`)
   const friendlyProjections=useMemo(()=>new globalThis.Map(phase==='execute'?squadrons.flatMap(squadron=>{const projection=projectFriendlyUnitAt(executionResult,squadron.id,seconds);return projection?[[squadron.id,projection] as const]:[]}):[]),[executionResult,phase,seconds,squadrons])
   const hostileProjections=useMemo(()=>new globalThis.Map(phase==='execute'?(executionResult?.enemyFlights??[]).flatMap(flight=>{const projection=projectHostileUnitAt(executionResult,flight.id,seconds);return projection?[[flight.id,projection] as const]:[]}):[]),[executionResult,phase,seconds])
+  const openingPositions=executing?openingPositionCuesAt(executionResult,seconds,id=>{
+    const hostileProjection=hostileProjections.get(id)
+    return friendlyProjections.get(id)?.frame.mode==='dogfighting'
+      ||(hostileProjection?.visibility==='visual'&&hostileProjection.frame.mode==='dogfighting')
+  }):undefined
   const selectedFrame=friendlyProjections.get(selected.id)?.frame
   const followSquadron=followId?squadrons.find(s=>s.id===followId):undefined
   const followFrame=followId?(friendlyProjections.get(followId)?.frame??hostileProjections.get(followId)?.frame):undefined
@@ -841,8 +853,8 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
       return <Route key={s.id} squadron={s} selected returnRoute={returnRoute} recoveryLabel={field?.name}/>
     }):null}
     {phase==='plan'&&(showMissionPreview||plannedFormationIds.includes(selected.id))&&selected.protectedTargetId&&escortPreview?.targetId===selected.protectedTargetId?squadrons.filter(s=>s.id===selected.protectedTargetId).map(s=><Route key={`${s.id}-escort-preview`} squadron={s} selected={false} showPattern={false} escortRoute/>):null}
-    {squadrons.filter(s=>phase==='execute'&&friendlyProjections.has(s.id)).map(s=>{const plannedFieldId=recoveryById.get(s.id)?.plannedFieldId;const recoveryLabel=plannedFieldId?playerAssets.find(asset=>asset.id===plannedFieldId)?.name??'HOME BASE':undefined;const frame=friendlyProjections.get(s.id)?.frame,track=unitTrackFor(executionResult,s.id);const initialStrength=track?.frames[0]?.strength;return <Flight key={s.id} squadron={s} route={s.route} frame={frame} track={track} sceneClock={sceneClock} authoritativeSeconds={seconds} active selected={inspectedFlightId===s.id} onInspect={()=>onFlightInspect?.(s.id)} status={friendlyStatusAt(s,frame,initialStrength)} activeEvent={visibleActiveEvent} recoveryLabel={recoveryLabel}/>}) }
-    {phase==='execute'?executionResult?.enemyFlights.flatMap(f=>{const projection=hostileProjections.get(f.id);if(!projection)return [];const track=unitTrackFor(executionResult,f.id),initialStrength=track?.frames[0]?.strength;return [<EnemyContact key={f.id} flight={f} projection={projection} selected={inspectedFlightId===f.id} onInspect={()=>onFlightInspect?.(f.id)} status={enemyStatusAt(f,projection.frame,initialStrength)} track={track} sceneClock={sceneClock} authoritativeSeconds={seconds} activeEvent={visibleActiveEvent}/>]}):null}
+    {squadrons.filter(s=>phase==='execute'&&friendlyProjections.has(s.id)).map(s=>{const plannedFieldId=recoveryById.get(s.id)?.plannedFieldId;const recoveryLabel=plannedFieldId?playerAssets.find(asset=>asset.id===plannedFieldId)?.name??'HOME BASE':undefined;const frame=friendlyProjections.get(s.id)?.frame,track=unitTrackFor(executionResult,s.id);const initialStrength=track?.frames[0]?.strength;return <Flight key={s.id} squadron={s} route={s.route} frame={frame} track={track} sceneClock={sceneClock} authoritativeSeconds={seconds} active selected={inspectedFlightId===s.id} onInspect={()=>onFlightInspect?.(s.id)} status={friendlyStatusAt(s,frame,initialStrength)} activeEvent={visibleActiveEvent} recoveryLabel={recoveryLabel} openingPosition={openingPositions?.get(s.id)}/>}) }
+    {phase==='execute'?executionResult?.enemyFlights.flatMap(f=>{const projection=hostileProjections.get(f.id);if(!projection)return [];const track=unitTrackFor(executionResult,f.id),initialStrength=track?.frames[0]?.strength;return [<EnemyContact key={f.id} flight={f} projection={projection} selected={inspectedFlightId===f.id} onInspect={()=>onFlightInspect?.(f.id)} status={enemyStatusAt(f,projection.frame,initialStrength)} track={track} sceneClock={sceneClock} authoritativeSeconds={seconds} activeEvent={visibleActiveEvent} openingPosition={openingPositions?.get(f.id)}/>]}):null}
     {phase==='execute'?executionResult?.reinforcementCalls.map(call=><ReinforcementFlight key={call.id} call={call} progress={progress}/>):null}
     {executing?(executionResult?.combatSequences??[]).filter(sequence=>
       seconds>=sequence.start&&seconds<=sequence.end+(sequence.kind==='dogfight'?.7:0)&&enemyVisibleFor(sequence.participantIds)

@@ -1,9 +1,24 @@
 import {describe,expect,it} from 'vitest'
 import {createRoundSimulation,resolveRound,TICK_SECONDS} from './engine'
+import {openingPositionCuesAt} from './engagementPresentation'
 import {createScenario} from './scenarios'
 import type {SimulationCommand} from './types'
 
 describe('incremental round simulation',()=>{
+  it('shows the same opening position cues live and in replay only for visible combatants',()=>{
+    const simulation=createRoundSimulation(createScenario('fighter-tail'))
+    while(!simulation.complete&&!simulation.result.activeDogfights?.length)simulation.advance()
+    const start=simulation.result.duration
+    const cues=openingPositionCuesAt(simulation.result,start,()=>true)
+    expect(cues.get('viper')).toBe('advantage')
+    expect(cues.get('red-fighter')).toBe('disadvantage')
+    expect(openingPositionCuesAt(simulation.result,start,id=>id==='viper').size).toBe(0)
+    while(!simulation.complete)simulation.advance()
+    expect(openingPositionCuesAt(simulation.result,start,()=>true)).toEqual(cues)
+    expect(openingPositionCuesAt(simulation.result,start-TICK_SECONDS,()=>true).size).toBe(0)
+    expect(openingPositionCuesAt(simulation.result,start+1,()=>true).size).toBe(0)
+  })
+
   it('publishes only current dogfight presentation while duels and 2v1 fights remain active',()=>{
     for(const scenario of ['fighter-duel','fighter-2v1'] as const){
       const simulation=createRoundSimulation(createScenario(scenario))
