@@ -446,12 +446,11 @@ function AircraftSmoke(){
 function ActivityGlyph3D({action}:{action:string}){
   const glyph=deriveFlightGlyph(action,false)
   if(glyph.kind==='none')return null
-  const plateColor=glyph.kind==='engaged'?'#6a211d':glyph.kind==='pursuit'?'#604010':glyph.kind==='returning'?'#25492e':glyph.kind==='intercept'?'#124d54':'#651d1a'
+  const plateColor=glyph.kind==='pursuit'?'#604010':glyph.kind==='returning'?'#25492e':'#124d54'
   const foreground='#fffdf0'
   const lineProps={color:foreground,transparent:true,opacity:1,lineWidth:3,depthTest:false} as const
   return <Billboard position={[0,.82,0]} follow lockZ={false}><group>
     <mesh renderOrder={34}><circleGeometry args={[.22,24]}/><meshBasicMaterial color={plateColor} transparent opacity={.96} depthTest={false} depthWrite={false}/></mesh>
-    {glyph.kind==='engaged'?<><mesh renderOrder={35}><ringGeometry args={[.105,.135,20]}/><meshBasicMaterial color={foreground} depthTest={false} depthWrite={false}/></mesh><Line points={[[ -.082,-.082,.006],[.082,.082,.006]]} {...lineProps}/><Line points={[[ -.082,.082,.006],[.082,-.082,.006]]} {...lineProps}/></>:null}
     {glyph.kind==='intercept'?<Line points={[[ -.09,.12,.006],[.105,0,.006],[-.09,-.12,.006]]} {...lineProps}/>:null}
     {glyph.kind==='pursuit'?<Line points={[[ -.105,.13,.006],[.125,0,.006],[-.105,-.13,.006],[-.105,.13,.006]]} {...lineProps}/>:null}
     {glyph.kind==='returning'?<Line points={[[0,.14,.006],[.14,0,.006],[0,-.14,.006],[-.14,0,.006],[0,.14,.006]]} {...lineProps}/>:null}
