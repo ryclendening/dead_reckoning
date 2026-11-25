@@ -5,7 +5,7 @@ import {createScenario} from './scenarios'
 import type {SimulationCommand} from './types'
 
 describe('incremental round simulation',()=>{
-  it('shows the same opening position cues live and in replay only for visible combatants',()=>{
+  it('keeps opening position cues through the merge in live play and replay',()=>{
     const simulation=createRoundSimulation(createScenario('fighter-tail'))
     while(!simulation.complete&&!simulation.result.activeDogfights?.length)simulation.advance()
     const start=simulation.result.duration
@@ -13,10 +13,20 @@ describe('incremental round simulation',()=>{
     expect(cues.get('viper')).toBe('advantage')
     expect(cues.get('red-fighter')).toBe('disadvantage')
     expect(openingPositionCuesAt(simulation.result,start,id=>id==='viper').size).toBe(0)
+
+    while(!simulation.complete&&simulation.result.activeDogfights?.[0]?.mergedAt===undefined)simulation.advance()
+    const merged=simulation.result.duration
+    expect(openingPositionCuesAt(simulation.result,merged,()=>true)).toEqual(cues)
+    expect(openingPositionCuesAt(simulation.result,merged,(id,time)=>id==='viper'||time===start))
+      .toEqual(new Map([['viper','advantage']]))
+    expect(openingPositionCuesAt(simulation.result,merged,(id,time)=>id==='viper'||time>start).size).toBe(0)
+
     while(!simulation.complete)simulation.advance()
+    const end=simulation.result.combatSequences.find(sequence=>sequence.kind==='dogfight')!.end
     expect(openingPositionCuesAt(simulation.result,start,()=>true)).toEqual(cues)
+    expect(openingPositionCuesAt(simulation.result,merged,()=>true)).toEqual(cues)
     expect(openingPositionCuesAt(simulation.result,start-TICK_SECONDS,()=>true).size).toBe(0)
-    expect(openingPositionCuesAt(simulation.result,start+1,()=>true).size).toBe(0)
+    expect(openingPositionCuesAt(simulation.result,end,()=>true).size).toBe(0)
   })
 
   it('publishes only current dogfight presentation while duels and 2v1 fights remain active',()=>{
@@ -28,7 +38,8 @@ describe('incremental round simulation',()=>{
       expect(active).toBeDefined()
       expect(simulation.complete).toBe(false)
       expect(simulation.result.combatSequences.some(sequence=>sequence.id===active!.id)).toBe(false)
-      expect(Object.keys(active!).sort()).toEqual(['id','location','mergedAt','participantIds','sides','start'])
+      expect(Object.keys(active!).sort()).toEqual(['id','location','mergedAt','openingPositions','participantIds','sides','start'])
+      expect(active!.openingPositions?.map(position=>position.participantId)).toEqual(active!.participantIds)
       expect(active!.sides.friendly).toHaveLength(scenario==='fighter-duel'?1:2)
       expect(active!.sides.hostile).toHaveLength(1)
 

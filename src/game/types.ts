@@ -172,7 +172,7 @@ export interface FighterPositionalAssessment {
   participantPosition: Point; participantHeading: Point; opponentPosition: Point; opponentHeading: Point
   evaluation: FighterPositionalEvaluation
 }
-export type FighterOpeningPosition = Pick<FighterPositionalAssessment,'participantId'|'opponentId'|'classification'>
+export type FighterOpeningPosition = Pick<FighterPositionalAssessment,'participantId'|'opponentId'|'classification'|'evaluatedAt'>
 export interface FighterEngagementRecord {
   schemaVersion: 1
   sides: Record<FighterEngagementSide,string[]>

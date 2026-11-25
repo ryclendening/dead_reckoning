@@ -36,7 +36,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
     tips: [
       ['Follow the action', 'Select a flight to track it. Free look lets you pan the map. Use 1× or 2× to change playback speed.'],
       ['Read contacts', 'Radar can show a track before its aircraft type is identified. Newly spotted ground sites appear while an aircraft can observe them.'],
-      ['Read the opening position', 'At the start of a dogfight, a green ring marks an advantageous approach and a dashed red ring marks a disadvantaged one.'],
+      ['Read the opening position', 'A green aircraft outline marks an advantageous entry into the dogfight. A dashed red outline marks a disadvantaged entry. The outlines stay visible through the fight.'],
       ['Watch for recovery', 'Passive recon turns back when it sees an enemy fighter or comes under ground fire. Flights must land to bring their new intelligence home.'],
     ],
   },

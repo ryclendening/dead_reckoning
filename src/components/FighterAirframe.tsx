@@ -1,9 +1,11 @@
 import { useMemo } from 'react'
-import { useGLTF } from '@react-three/drei'
-import type { Material, Mesh } from 'three'
-import { aircraftStencil } from './flightRenderLayers'
+import { Line, useGLTF } from '@react-three/drei'
+import { EdgesGeometry, type BufferGeometry, type Material, type Mesh } from 'three'
+import type { OpeningPositionCue } from '../game/engagementPresentation'
+import { aircraftStencil, flightLineLayer } from './flightRenderLayers'
 
 const flightMaterials = new WeakMap<Material, Material>()
+const silhouetteEdges = new WeakMap<BufferGeometry, [number, number, number][]>()
 
 function flightMaterial(source: Material) {
   const existing = flightMaterials.get(source)
@@ -14,13 +16,26 @@ function flightMaterial(source: Material) {
   return material
 }
 
+function silhouettePerimeter(geometry: BufferGeometry) {
+  const cached = silhouetteEdges.get(geometry)
+  if (cached) return cached
+  const edges = new EdgesGeometry(geometry)
+  const positions = edges.getAttribute('position')
+  const points = Array.from({ length: positions.count }, (_, index): [number, number, number] =>
+    [positions.getX(index), positions.getY(index), positions.getZ(index)])
+  edges.dispose()
+  silhouetteEdges.set(geometry, points)
+  return points
+}
+
 interface FighterAirframeProps {
   enemy: boolean
   silhouette: boolean
   silhouetteMaterial: Material
+  openingPosition?: OpeningPositionCue
 }
 
-export function FighterAirframe({ enemy, silhouette, silhouetteMaterial }: FighterAirframeProps) {
+export function FighterAirframe({ enemy, silhouette, silhouetteMaterial, openingPosition }: FighterAirframeProps) {
   const filename = enemy ? 'mig23' : 'f16'
   const { nodes } = useGLTF(`/assets/aircraft/${filename}.glb`, false, false)
   const model = useMemo(() => {
@@ -34,7 +49,13 @@ export function FighterAirframe({ enemy, silhouette, silhouetteMaterial }: Fight
   }, [nodes.Airframe])
   const outline = nodes.Silhouette as Mesh
 
-  return silhouette
-    ? <mesh geometry={outline.geometry} material={silhouetteMaterial} dispose={null}/>
-    : <primitive object={model} dispose={null}/>
+  const disadvantaged = openingPosition === 'disadvantage'
+  return <>
+    {silhouette
+      ? <mesh geometry={outline.geometry} material={silhouetteMaterial} dispose={null}/>
+      : <primitive object={model} dispose={null}/>}
+    {openingPosition ? <Line points={silhouettePerimeter(outline.geometry)} segments
+      color={disadvantaged ? '#ff7771' : '#83eb9f'} lineWidth={2.2}
+      dashed={disadvantaged} dashSize={.1} gapSize={.04} transparent {...flightLineLayer}/> : null}
+  </>
 }

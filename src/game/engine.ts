@@ -391,13 +391,16 @@ function updateAirEngagement(engagement:ActiveEngagement,time:number,roll:number
 
 function activeDogfightPresentation(engagement:ActiveEngagement):ActiveDogfightPresentation{
   const living=engagement.participants.filter(participant=>!terminal(participant)&&participant.strength>0)
-  const openingPositions=engagement.mergedAt===undefined?engagement.positionalAssessments.slice(0,2)
-    .filter(({participantId,opponentId})=>living.some(unit=>unit.id===participantId)&&living.some(unit=>unit.id===opponentId))
-    .map(({participantId,opponentId,classification})=>({participantId,opponentId,classification})):undefined
+  const openingPositions=living.flatMap(unit=>{
+    const entry=engagement.positionalAssessments.find(item=>item.participantId===unit.id)
+    if(!entry)return []
+    const {participantId,opponentId,classification,evaluatedAt}=entry
+    return [{participantId,opponentId,classification,evaluatedAt}]
+  })
   return {id:engagement.id,participantIds:living.map(participant=>participant.id),
     sides:{friendly:living.filter(participant=>participant.friendly).map(participant=>participant.id),hostile:living.filter(participant=>!participant.friendly).map(participant=>participant.id)},
     location:[...engagement.location],start:engagement.start,
-    ...(openingPositions?.length?{openingPositions}:{}),
+    ...(openingPositions.length?{openingPositions}:{}),
     ...(engagement.mergedAt===undefined?{}:{mergedAt:engagement.mergedAt})}
 }
 

@@ -35,20 +35,23 @@ const participantLossAt=(sequence:FighterCombatSequence,exchange:CombatExchange)
 
 export type OpeningPositionCue='advantage'|'disadvantage'
 
-export function openingPositionCuesAt(result:RoundResult|undefined,seconds:number,visible:(id:string)=>boolean){
+export function openingPositionCuesAt(result:RoundResult|undefined,seconds:number,visible:(id:string,time:number)=>boolean){
   const cues=new Map<string,OpeningPositionCue>()
-  const add=({participantId,opponentId,classification}:FighterOpeningPosition)=>{
-    if(classification==='neutral'||!visible(participantId)||!visible(opponentId))return
+  const add=({participantId,opponentId,classification,evaluatedAt}:FighterOpeningPosition)=>{
+    if(classification==='neutral'||!visible(participantId,seconds)
+      ||!visible(participantId,evaluatedAt)||!visible(opponentId,evaluatedAt))return
     cues.set(participantId,classification==='disadvantaged'?'disadvantage':'advantage')
   }
   for(const engagement of result?.activeDogfights??[]){
-    if(seconds>=engagement.start&&engagement.mergedAt===undefined)engagement.openingPositions?.forEach(add)
+    if(seconds>=engagement.start)engagement.openingPositions?.forEach(add)
   }
   for(const sequence of result?.combatSequences??[]){
     if(sequence.kind!=='dogfight'||seconds<sequence.start||seconds>=sequence.end)continue
-    const merge=sequence.engagement.phases.find(phase=>phase.kind==='merged')
-    if(merge&&seconds>=merge.start)continue
-    sequence.engagement.positionalAssessments.filter(assessment=>assessment.evaluatedAt===sequence.start).forEach(add)
+    for(const participant of sequence.engagement.participants){
+      if(!activeAt(participant,seconds))continue
+      const entry=sequence.engagement.positionalAssessments.find(item=>item.participantId===participant.id)
+      if(entry&&entry.evaluatedAt<=seconds)add(entry)
+    }
   }
   return cues
 }
