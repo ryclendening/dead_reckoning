@@ -3,17 +3,17 @@ import * as THREE from 'three'
 import type { TerrainMap, WorldBounds } from '../game/types'
 
 const palette = {
-  uncharted: new THREE.Color('#424b40'),
-  meadow: new THREE.Color('#64754b'),
-  woodland: new THREE.Color('#344c38'),
-  dryGrass: new THREE.Color('#85815a'),
-  gravel: new THREE.Color('#a39372'),
-  rock: new THREE.Color('#5a5d58'),
-  summit: new THREE.Color('#c4bdb0'),
-  beach: new THREE.Color('#b4a17a'),
-  surf: new THREE.Color('#8eada1'),
-  shallows: new THREE.Color('#437f82'),
-  ocean: new THREE.Color('#23485b'),
+  uncharted: new THREE.Color('#3e4b47'),
+  meadow: new THREE.Color('#76805b'),
+  woodland: new THREE.Color('#385448'),
+  dryGrass: new THREE.Color('#91865e'),
+  gravel: new THREE.Color('#9d9076'),
+  rock: new THREE.Color('#636e6a'),
+  summit: new THREE.Color('#c5c5b2'),
+  beach: new THREE.Color('#bba783'),
+  surf: new THREE.Color('#a3c6b3'),
+  shallows: new THREE.Color('#468d92'),
+  ocean: new THREE.Color('#173e57'),
 }
 
 const mix = THREE.MathUtils.lerp
@@ -60,7 +60,7 @@ function createRelief(bounds: WorldBounds, terrain?: TerrainMap) {
   const vertexCount = xs.length * zs.length
   const positions = new Float32Array(vertexCount * 3)
   const colors = new Float32Array(vertexCount * 3)
-  const surfaces = new Float32Array(vertexCount * 2)
+  const surfaces = new Float32Array(vertexCount * 3)
   const color = new THREE.Color()
   const upland = new THREE.Color()
 
@@ -97,12 +97,14 @@ function createRelief(bounds: WorldBounds, terrain?: TerrainMap) {
       const coast = (water - land - mountain) / Math.max(.001, land + water + mountain)
       const sea = smooth(coast, -.035, .065) * known
       const foliage = noise(x * .44, z * .44) * .74 + noise(x * 1.9, z * 1.9) * .26
-      const ridge = 1 - Math.abs(noise(x * 1.02 + 7, z * 1.02 - 8) * 2 - 1)
-      const cuts = noise(x * 3.7 + z * .55, z * 2.2 - x * .48)
+      const fold = noise(x * .27 + 20, z * .3 - 8)
+      const ridge = 1 - Math.abs(noise(x * .8 + z * .51 + fold * .7, z * .62 - x * .33) * 2 - 1)
+      const cuts = noise(x * 2.65 + z * .75, z * 1.7 - x * .57)
       const massif = smooth(mountain, .08, .94)
-      const peak = massif * (.09 + .29 * ridge ** 3 + .20 * cuts ** 2)
-      const ravine = massif * (1 - ridge) * (1 - cuts) * .22
+      const peak = massif * (.08 + .38 * ridge ** 4 + .10 * cuts ** 2)
+      const ravine = massif * (1 - ridge) * (.65 - cuts * .35) * .15
       const elevation = Math.min(.54, peak - ravine) - .075 * sea
+      const depth = smooth(coast, .04, .95)
 
       color.copy(palette.meadow).lerp(palette.woodland, smooth(foliage, .35, .78))
         .lerp(palette.dryGrass, .4 * (1 - smooth(foliage, .18, .43)))
@@ -115,15 +117,14 @@ function createRelief(bounds: WorldBounds, terrain?: TerrainMap) {
         color.lerp(upland, massif)
       }
       if (sea > 0) {
-        const depth = smooth(coast, .04, .95)
         upland.copy(palette.shallows).lerp(palette.ocean, depth)
-          .lerp(palette.surf, (1 - smooth(coast, .045, .27)) * .86)
+          .lerp(palette.surf, (1 - smooth(coast, .045, .18)) * .62)
         color.lerp(upland, smooth(coast, -.035, .065))
       }
       color.lerp(palette.uncharted, 1 - known)
       positions.set([x, elevation, z], index * 3)
       colors.set([color.r, color.g, color.b], index * 3)
-      surfaces.set([sea, massif], index * 2)
+      surfaces.set([sea, massif, depth], index * 3)
     }
   }
 
@@ -142,7 +143,7 @@ function createRelief(bounds: WorldBounds, terrain?: TerrainMap) {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  geometry.setAttribute('terrainSurface', new THREE.BufferAttribute(surfaces, 2))
+  geometry.setAttribute('terrainSurface', new THREE.BufferAttribute(surfaces, 3))
   geometry.setIndex(new THREE.BufferAttribute(indices, 1))
   geometry.computeVertexNormals()
   return geometry
@@ -153,27 +154,36 @@ function createRelief(bounds: WorldBounds, terrain?: TerrainMap) {
 const shadeRelief: THREE.MeshStandardMaterial['onBeforeCompile'] = shader => {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
-      attribute vec2 terrainSurface;
+      attribute vec3 terrainSurface;
       varying vec3 terrainPosition;
-      varying vec2 terrainMaterial;`)
+      varying vec3 terrainMaterial;`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       terrainPosition = position;
       terrainMaterial = terrainSurface;`)
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
       varying vec3 terrainPosition;
-      varying vec2 terrainMaterial;
+      varying vec3 terrainMaterial;
       float terrainGrain(vec2 point) {
         return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);
       }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
       vec2 ground = terrainPosition.xz;
-      float grain = terrainGrain(floor(ground * 65.0)) - 0.5;
-      float wave = sin(dot(ground, vec2(7.0, 12.0)) + 1.6 * sin(ground.x * 4.0 - ground.y * 2.0));
-      float ripples = smoothstep(0.36, 0.95, wave) * (0.5 + 0.5 * sin(ground.x * 1.9 + ground.y * 1.3));
-      float rockBands = sin(terrainPosition.y * 92.0 + dot(ground, vec2(2.1, 1.7)));
-      diffuseColor.rgb *= 1.0 + grain * mix(0.16, 0.065, terrainMaterial.x)
-        + 0.06 * rockBands * terrainMaterial.y + 0.075 * ripples * terrainMaterial.x;`)
+      float grain = terrainGrain(floor(ground * 49.0)) - 0.5;
+      grain *= 1.0 - smoothstep(0.22, 0.9, length(fwidth(ground)) * 49.0);
+      float land = 1.0 - terrainMaterial.x;
+      float rock = terrainMaterial.y;
+      float waterDepth = terrainMaterial.z;
+      float ridgeBand = sin(terrainPosition.y * 74.0 + dot(ground, vec2(0.9, -1.4)));
+      float slope = clamp(length(vec2(dFdx(terrainPosition.y), dFdy(terrainPosition.y)))
+        / max(length(fwidth(ground)), 0.0001), 0.0, 0.7);
+      float swell = dot(ground, vec2(3.1, 7.3)) + sin(dot(ground, vec2(0.9, -2.1))) * 1.2;
+      float ripples = smoothstep(0.63, 1.0, sin(swell)) * (0.5 + 0.5 * sin(swell * 0.35));
+      float foam = smoothstep(0.51, 0.94, sin(waterDepth * 77.0 + sin(swell * 0.46) * 1.35))
+        * smoothstep(0.28, 0.93, terrainMaterial.x) * (1.0 - smoothstep(0.05, 0.35, waterDepth));
+      diffuseColor.rgb *= 1.0 + grain * mix(0.08, 0.23, land)
+        + rock * (ridgeBand * 0.073 - slope * 0.31) + (1.0 - land) * ripples * 0.18;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.62, 0.57), foam * 0.38);`)
 }
 
 export function useTerrainRelief(bounds: WorldBounds, terrain?: TerrainMap) {
@@ -185,6 +195,6 @@ export function useTerrainRelief(bounds: WorldBounds, terrain?: TerrainMap) {
 
 export const TerrainRelief = memo(function TerrainRelief({ geometry }: { geometry: THREE.BufferGeometry }) {
   return <mesh geometry={geometry} receiveShadow>
-    <meshStandardMaterial vertexColors roughness={1} onBeforeCompile={shadeRelief}/>
+    <meshStandardMaterial vertexColors roughness={0.93} onBeforeCompile={shadeRelief}/>
   </mesh>
 })

@@ -36,7 +36,15 @@ export function combatManeuver(id:string,time:number,engagementStart:number,enga
   const blend=Math.min(blendIn,blendOut)
   const phase=stableUnitPhase(id)
   const angle=time*2.1+phase
-  return {x:Math.sin(angle)*.19*blend*footprintScale,z:Math.cos(angle*.83+phase)*.13*blend*footprintScale,yaw:Math.sin(angle*.65+phase)*.18*blend,bank:Math.sin(angle)*.16*blend,pitch:blend===0?0:Math.cos(angle*.71+phase)*.055*blend,blend}
+  return {
+    x: Math.sin(angle) * .19 * blend * footprintScale,
+    z: Math.cos(angle * .83 + phase) * .13 * blend * footprintScale,
+    lift: (1 + Math.sin(angle * .78)) * .075 * blend,
+    yaw: Math.sin(angle * .65 + phase) * .25 * blend,
+    bank: Math.sin(angle) * .16 * blend,
+    pitch: blend === 0 ? 0 : Math.cos(angle * .71 + phase) * .085 * blend,
+    blend,
+  }
 }
 
 export function combatWindow(track:UnitFrame[],time:number){
@@ -90,21 +98,36 @@ export function weaponDisplay(effect: WeaponEffect, launchOnly: boolean): Weapon
   return effect.sourceId === 'hostile-aircraft' ? 'impact' : 'full'
 }
 
+function impactBurstDuration(effect: WeaponEffect) {
+  return effect.kind === 'bomb' || effect.kind === 'air-to-ground-missile' ? 1.08 : effect.kind === 'gun' || effect.kind === 'aaa' ? .54 : .83
+}
+
+function hasDamageBurst(effect: WeaponEffect) {
+  return effect.hit && effect.damage > 0 && !effect.launchOnly
+}
+
 export function weaponVisualLifecycle(effect: WeaponEffect, time: number, display: WeaponDisplay = 'full') {
   const launchAge = time - effect.start
   const hitscan = effect.kind === 'gun'
   const impactAge = hitscan ? launchAge : time - effect.end
   const inFlight = display === 'full' && !hitscan && time >= effect.start && time <= effect.end
   const canShowLaunch = effect.kind !== 'gun' && effect.kind !== 'bomb'
+  const burstDuration = impactBurstDuration(effect)
   return {
     inFlight,
     trailVisible: inFlight || (display === 'full' && hitscan && launchAge >= 0 && launchAge < .18),
     launchVisible: display !== 'impact' && canShowLaunch && launchAge >= 0 && launchAge < .14,
     impactFlashVisible: display !== 'launch' && effect.hit && impactAge >= 0 && impactAge < .24,
+    impactBurstVisible: display !== 'launch' && hasDamageBurst(effect) && impactAge >= 0 && impactAge < burstDuration,
+    impactBurstProgress: clamp01(impactAge / burstDuration),
     trailOpacity: hitscan ? clamp01(1 - launchAge / .18) : 1,
     launchProgress: clamp01(launchAge / .14),
     impactProgress: clamp01(impactAge / .24),
   }
 }
 
-export function weaponVisibleAt(effect:WeaponEffect,time:number){return time>=effect.start-.14&&time<=effect.end+.32}
+export function weaponVisibleAt(effect: WeaponEffect, time: number) {
+  const impact = effect.kind === 'gun' ? effect.start : effect.end
+  const end = hasDamageBurst(effect) ? Math.max(effect.end + .32, impact + impactBurstDuration(effect)) : effect.end + .32
+  return time >= effect.start - .14 && time <= end
+}

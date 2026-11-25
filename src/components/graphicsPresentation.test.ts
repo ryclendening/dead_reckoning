@@ -88,6 +88,24 @@ describe('frame-rate graphics math',()=>{
     expect(weaponVisualLifecycle(redacted,2,impact).impactFlashVisible).toBe(true)
   })
 
+  it('scales the impact envelope by weapon family and requires applied damage', () => {
+    const groundStrike=effect('bomb')
+    const gun={...effect('gun'),start:2,end:2}
+    expect(weaponVisualLifecycle(groundStrike,1.99).impactBurstVisible).toBe(false)
+    expect(weaponVisualLifecycle(groundStrike,2).impactBurstVisible).toBe(true)
+    expect(weaponVisualLifecycle(groundStrike,2.65).impactBurstProgress).toBeCloseTo(.65/1.08)
+    expect(weaponVisibleAt(groundStrike,2.65)).toBe(true)
+    expect(weaponVisibleAt(groundStrike,3.1)).toBe(false)
+    expect(weaponVisualLifecycle(gun,2.5).impactBurstVisible).toBe(true)
+    expect(weaponVisualLifecycle(gun,2.55).impactBurstVisible).toBe(false)
+    expect(weaponVisualLifecycle({...groundStrike,damage:0},2.1).impactBurstVisible).toBe(false)
+    expect(weaponVisualLifecycle(effect('bomb',false),2.1).impactBurstVisible).toBe(false)
+    expect(weaponVisualLifecycle(groundStrike,2.1,'launch').impactBurstVisible).toBe(false)
+    expect(weaponVisualLifecycle(groundStrike,2.1,'impact')).toMatchObject({
+      inFlight:false, launchVisible:false, trailVisible:false, impactBurstVisible:true,
+    })
+  })
+
   it('uses only authorized target tracks and never samples past contact start or impact time',()=>{
     const track:UnitTrack={unitId:'red-target',frames:[
       {time:0,position:[0,0],facing:[0,1],mode:'following-route',strength:100,morale:80,aircraft:4,traveledDistance:0},

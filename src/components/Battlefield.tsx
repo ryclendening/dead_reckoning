@@ -7,6 +7,7 @@ import { UnitCard3D } from './UnitCard3D'
 import { GroundSiteLabels } from './GroundSiteLabel'
 import { FighterAirframe } from './FighterAirframe'
 import { WeaponEffectVisual } from './WeaponEffectVisual'
+import { DogfightWake } from './DogfightWake'
 import { TerrainRelief, useTerrainRelief } from './TerrainRelief'
 import { aircraftCardData, assetCardData, flightActivityLabel } from '../game/unitCards'
 import { samStatusForPhase, SAM_MISSILES_PER_ROUND } from '../game/airDefense'
@@ -176,10 +177,10 @@ void main(){
   vec2 world=vec2(mix(uWorldBounds.x,uWorldBounds.y,vUv.x),mix(uWorldBounds.w,uWorldBounds.z,vUv.y));
   float cloud=0.72*valueNoise(world*0.33)+0.28*valueNoise(world*1.1);
   // Keep the uncharted shroud translucent so ridgelines and coasts still read.
-  float uncharted=0.65+(cloud-0.5)*0.14;
-  float surveyedShade=0.25+(cloud-0.5)*0.04;
+  float uncharted=0.60+(cloud-0.5)*0.19;
+  float surveyedShade=0.21+(cloud-0.5)*0.05;
   float alpha=mix(mix(uncharted,surveyedShade,surveyed),0.0,clearArea);
-  vec3 mist=mix(vec3(0.045,0.063,0.083),vec3(0.13,0.16,0.19),cloud);
+  vec3 mist=mix(vec3(0.036,0.062,0.082),vec3(0.13,0.18,0.21),cloud);
   gl_FragColor=vec4(mist,alpha);
 }`
 const makeFogTexture=(data:Uint8Array,width:number,height:number)=>{const texture=new THREE.DataTexture(data,width,height,THREE.RedFormat,THREE.UnsignedByteType);texture.minFilter=THREE.LinearFilter;texture.magFilter=THREE.LinearFilter;texture.wrapS=THREE.ClampToEdgeWrapping;texture.wrapT=THREE.ClampToEdgeWrapping;texture.generateMipmaps=false;return texture}
@@ -371,7 +372,7 @@ function AircraftSlot({id,index,position,role,enemy,sceneClock,window,openingPos
   useFrame(()=>{
     if(!ref.current)return
     const maneuver=window?combatManeuver(`${id}:${index}`,sceneClock.time,window.start,window.end,.85):undefined
-    ref.current.position.set(position[0]+(maneuver?.x??0),position[1],position[2]+(maneuver?.z??0))
+    ref.current.position.set(position[0]+(maneuver?.x??0),position[1]+(maneuver?.lift??0),position[2]+(maneuver?.z??0))
     ref.current.rotation.set(maneuver?.pitch??0,maneuver?.yaw??0,maneuver?.bank??0)
   })
   return <group ref={ref} position={position}><AircraftModel role={role} enemy={enemy} openingPosition={openingPosition}/></group>
@@ -379,9 +380,11 @@ function AircraftSlot({id,index,position,role,enemy,sceneClock,window,openingPos
 
 function AircraftFormation({id,role,aircraft,enemy=false,sceneClock,window,openingPosition}:{openingPosition?:OpeningPositionCue;id:string;role:Squadron['role'];aircraft:number;enemy?:boolean;sceneClock:FrameClock;window?:{start:number;end:number}}){
   const count=Math.max(0,Math.min(formationSlots.length,Math.round(aircraft)))
-  return <group>{formationSlots.slice(0,count).map((position,index)=>
-    <AircraftSlot key={index} id={id} index={index} position={count===1?[0,0,0]:position} role={role} enemy={enemy} sceneClock={sceneClock} window={window} openingPosition={openingPosition}/>
-  )}</group>
+  const slots: [number, number, number][] = count === 1 ? [[0, 0, 0]] : formationSlots.slice(0, count)
+  return <group>
+    {slots.map((position,index)=><AircraftSlot key={index} id={id} index={index} position={position} role={role} enemy={enemy} sceneClock={sceneClock} window={window} openingPosition={openingPosition}/>)}
+    {window && count > 0 ? <DogfightWake id={id} slots={slots} enemy={enemy} clock={sceneClock} combat={window}/> : null}
+  </group>
 }
 
 function SearchAreaOverlay({points,selected,tintColor}:{points:Point[];selected:boolean;tintColor?:string}){
@@ -530,8 +533,31 @@ function useSceneVisualClock(seconds:number,clockKey:string){
   return state.current.clock
 }
 
+// A tiny immutable texture keeps the bevel and side accents in the same draw
+// as the backdrop, so the cue can fade as a unit.
+const engagementPlate = (() => {
+  const width = 256, height = 64
+  const pixels = new Uint8Array(width * height * 4)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const end = Math.min(x, width - 1 - x)
+    const edge = Math.min(y, height - 1 - y)
+    if (end + edge < 9) continue
+    const accent = x < 4 ? [119, 225, 226] : x > width - 5 ? [247, 148, 106] : undefined
+    const color = accent ?? (edge === 0 || end + edge === 9 ? [112, 151, 151] : [24, 41, 45])
+    pixels.set([...color, 255], (y * width + x) * 4)
+  }
+  const texture = new THREE.DataTexture(pixels, width, height)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.magFilter = THREE.LinearFilter
+  texture.needsUpdate = true
+  return texture
+})()
+
 function EngagementCueBackdrop({meshRef}:{meshRef:{current:THREE.Mesh|null}}){
-  return <mesh ref={meshRef} position={[0,-.11,-.04]} renderOrder={45}><planeGeometry args={[3.3,.96]}/><meshBasicMaterial color="#080d0e" transparent opacity={.88} depthTest={false} depthWrite={false}/></mesh>
+  return <mesh ref={meshRef} position={[0,-.065,-.04]} renderOrder={45} raycast={ignoreRaycast}>
+    <planeGeometry args={[4.08,.96]}/>
+    <meshBasicMaterial map={engagementPlate} transparent opacity={.94} depthTest={false} depthWrite={false} toneMapped={false}/>
+  </mesh>
 }
 
 function ActiveSequenceVisual({sequence,seconds,sceneClock,result}:{sequence:CombatSequence;seconds:number;sceneClock:FrameClock;result?:RoundResult}){
@@ -547,7 +573,7 @@ function ActiveSequenceVisual({sequence,seconds,sceneClock,result}:{sequence:Com
       if(material){material.depthTest=false;material.depthWrite=false;material.opacity=opacity;if(material.fillOpacity!==undefined)material.fillOpacity=opacity}
     }
     const material=backdrop.current?.material as THREE.MeshBasicMaterial|undefined
-    if(material)material.opacity=.88*current.presentationOpacity
+    if(material)material.opacity=.94*current.presentationOpacity
   })
   if(sequence.kind==='flyby'){const exchange=sequence.exchanges[0];return <Billboard position={[sequence.location[0],1.25,sequence.location[1]]} follow lockZ={false}><Text fontSize={.16} color={exchange?.hit?'#ffcf62':'#d4d2c6'} anchorX="center" outlineWidth={.012} outlineColor="#080806">RETURN FIRE · {exchange?.hit?'HIT':'MISS'}</Text></Billboard>}
   if(sequence.kind==='pursuit')return <Billboard position={[sequence.location[0],1.35,sequence.location[1]]} follow lockZ={false}><Text fontSize={.22} color="#f4e7b1" anchorX="center" outlineWidth={.015} outlineColor="#080806">RECON UNDER PURSUIT</Text></Billboard>
@@ -560,9 +586,9 @@ function ActiveSequenceVisual({sequence,seconds,sceneClock,result}:{sequence:Com
     return <group>
       <Billboard position={[center[0],3.6,center[1]]} follow lockZ={false}>
         <EngagementCueBackdrop meshRef={backdrop}/>
-        {presentation.eventCue&&presentation.eventCueOpacity>.05?<Text ref={eventText} position={[0,.18,0]} fontSize={.22} color={eventColor} fillOpacity={presentation.eventCueOpacity} anchorX="center" outlineWidth={.016} outlineColor="#080806" renderOrder={55}>{presentation.eventCue}</Text>:null}
-        <Text ref={labelText} position={[0,-.05,0]} fontSize={.16} color="#f4e7b1" fillOpacity={presentation.presentationOpacity} anchorX="center" outlineWidth={.012} outlineColor="#080806" renderOrder={55}>{presentation.label}</Text>
-        {shotLabel?<Text ref={shotText} position={[0,-.26,0]} fontSize={.13} color={recentExchange?.hit?'#ffcf62':'#d4d2c6'} anchorX="center" outlineWidth={.01} outlineColor="#080806" renderOrder={55}>{shotLabel}</Text>:presentation.contextCue?<Text ref={contextText} position={[0,-.26,0]} fontSize={.13} color="#f1c65b" anchorX="center" outlineWidth={.01} outlineColor="#080806" renderOrder={55}>{presentation.contextCue}</Text>:null}
+        {presentation.eventCue&&presentation.eventCueOpacity>.05?<Text ref={eventText} position={[0,.21,0]} fontSize={.24} color={eventColor} fillOpacity={presentation.eventCueOpacity} anchorX="center" outlineWidth={.016} outlineColor="#080806" renderOrder={55}>{presentation.eventCue}</Text>:null}
+        <Text ref={labelText} position={[0,-.055,0]} fontSize={.20} color="#f4e7b1" fillOpacity={presentation.presentationOpacity} anchorX="center" outlineWidth={.012} outlineColor="#080806" renderOrder={55}>{presentation.label}</Text>
+        {shotLabel?<Text ref={shotText} position={[0,-.30,0]} fontSize={.16} color={recentExchange?.hit?'#ffcf62':'#d4d2c6'} anchorX="center" outlineWidth={.01} outlineColor="#080806" renderOrder={55}>{shotLabel}</Text>:presentation.contextCue?<Text ref={contextText} position={[0,-.30,0]} fontSize={.16} color="#f1c65b" anchorX="center" outlineWidth={.01} outlineColor="#080806" renderOrder={55}>{presentation.contextCue}</Text>:null}
       </Billboard>
     </group>
   }
@@ -799,8 +825,9 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
       .map((position,index)=>({position,routeIndex:index+1,label:fixedProtectEnd&&index+1===protectIndex?'P':String(index+1),release:false}))
   return <AircraftSilhouette value={silhouette}>
     <CameraRig phase={phase} friendlyTerritory={resolvedTerritory} planningBounds={resolvedPlanningBounds} presentationBounds={resolvedPresentationBounds} focusPoint={cameraFocus} focusRequestKey={focusRequestKey} focusZoom={focusZoom} followKey={followId} poseMemory={poseMemory}/>
-    <color attach="background" args={['#11140f']}/><fog attach="fog" args={['#11140f',34,60]}/>
-    <ambientLight intensity={1.1}/><directionalLight position={[-5,10,5]} intensity={2.1} castShadow shadow-mapSize={[1024,1024]} shadow-autoUpdate={phase!=='execute'} shadow-needsUpdate/>
+    <color attach="background" args={['#101b20']}/><fog attach="fog" args={['#101b20',34,60]}/>
+    <hemisphereLight args={['#c8e3f5','#515d4d',1.65]}/>
+    <directionalLight position={[-7,8,5]} color="#ffe8c6" intensity={2.5} castShadow shadow-mapSize={[1024,1024]} shadow-autoUpdate={phase!=='execute'} shadow-needsUpdate/>
     <TerrainRelief geometry={reliefGeometry}/>
     <FogOfWar geometry={reliefGeometry} mappedAreas={mappedAreas} observations={liveMapObservations} presentationBounds={resolvedPresentationBounds} friendlyTerritory={resolvedTerritory}/>
     {placementValidator?<HexOverlay bounds={resolvedPlanningBounds} isValid={placementValidator} color={phase==='adapt'?'#7ceaf0':'#d9dbc0'} opacity={phase==='adapt'?.42:.2}/>:null}

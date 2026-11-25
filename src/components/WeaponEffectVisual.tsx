@@ -1,15 +1,16 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { ConeGeometry, CylinderGeometry, IcosahedronGeometry, MathUtils, type BufferGeometry, type Mesh, type MeshBasicMaterial, OrthographicCamera, RingGeometry, Vector3 } from 'three'
+import { AdditiveBlending, ConeGeometry, CylinderGeometry, IcosahedronGeometry, MathUtils, type BufferGeometry, type Mesh, type MeshBasicMaterial, OrthographicCamera, type Points, RingGeometry, type ShaderMaterial, Vector3 } from 'three'
 import type { FrameClock } from '../game/frameClock'
 import { sampleUnitTrackForRender } from '../game/executionProjection'
+import { impactParticleFragment, impactParticleGeometry, impactParticleVertex, updateImpactParticles } from './impactParticles'
 import type { Point, UnitTrack, WeaponEffect } from '../game/types'
-import { authorizedWeaponTarget, clamp01, weaponPath, weaponTangent, weaponTrail, weaponVisualLifecycle, type WeaponDisplay } from './graphicsPresentation'
+import { authorizedWeaponTarget, clamp01, stableUnitPhase, weaponPath, weaponTangent, weaponTrail, weaponVisualLifecycle, type WeaponDisplay } from './graphicsPresentation'
 
 const tracerGeometry = new CylinderGeometry(.65, 1, 1, 6, 1, true)
 const projectileGeometry = new ConeGeometry(.075, .3, 6)
 const flashGeometry = new IcosahedronGeometry(1)
-const impactGeometry = new RingGeometry(.75, 1, 18)
+const impactGeometry = new RingGeometry(.88, 1, 32)
 const up = new Vector3(0, 1, 0)
 
 interface WeaponEffectVisualProps {
@@ -29,15 +30,24 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
   const projectile = useRef<EffectMesh>(null)
   const plume = useRef<EffectMesh>(null)
   const flash = useRef<EffectMesh>(null)
+  const particles = useRef<Points<BufferGeometry, ShaderMaterial>>(null)
   const ring = useRef<EffectMesh>(null)
   const [direction] = useState(() => new Vector3())
   const { kind } = effect
   const hitscan = kind === 'gun'
   const flak = kind === 'aaa'
   const groundImpact = kind === 'bomb' || kind === 'air-to-ground-missile'
+  const blastRadius = (groundImpact ? .73 : hitscan || flak ? .32 : .48) + Math.sqrt(clamp01(effect.damage / 100)) * .48
+  const particleUniforms = useMemo(() => ({
+    uAge: { value: 0 },
+    uRadius: { value: 0 },
+    uPixelsPerUnit: { value: 1 },
+    uSpin: { value: stableUnitPhase(effect.id) },
+    uGround: { value: groundImpact ? 1 : 0 },
+  }), [effect.id, groundImpact])
   const color = hitscan || flak ? '#ffe2a0' : kind === 'bomb' ? '#ffe6a9' : hostile ? '#ff9174' : '#8decef'
 
-  useFrame(({ camera, size }) => {
+  useFrame(({ camera, gl, size }) => {
     const time = sceneClock.time
     const lifecycle = weaponVisualLifecycle(effect, time, display)
     const pixelsPerUnit = camera instanceof OrthographicCamera ? size.height * camera.zoom / (camera.top - camera.bottom) : 30
@@ -57,7 +67,8 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
     if (projectile.current) projectile.current.visible = lifecycle.inFlight
     if (flash.current) flash.current.visible = lifecycle.impactFlashVisible
     if (ring.current) ring.current.visible = lifecycle.impactFlashVisible
-    if (!lifecycle.trailVisible && !lifecycle.inFlight && !lifecycle.impactFlashVisible) return
+    if (particles.current) particles.current.visible = lifecycle.impactBurstVisible
+    if (!lifecycle.trailVisible && !lifecycle.inFlight && !lifecycle.impactFlashVisible && !lifecycle.impactBurstVisible) return
 
     const trackedTarget = targetTrack ? authorizedWeaponTarget(effect, time, seconds, targetTrack, targetContactStart) : effect.to
     const launchTarget = flak && targetTrack
@@ -87,15 +98,19 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
       projectile.current.scale.setScalar((kind === 'bomb' ? .087 : 1) * Math.min(1.45, cueScale))
       projectile.current.quaternion.setFromUnitVectors(up, direction.set(...weaponTangent(effect, local, target)))
     }
+    if (particles.current && lifecycle.impactBurstVisible) {
+      particles.current.position.set(x, y + (groundImpact ? .20 : 0), z)
+      updateImpactParticles(particles.current.material, lifecycle.impactBurstProgress, blastRadius * Math.min(1.7, cueScale), pixelsPerUnit * gl.getPixelRatio())
+    }
     if (flash.current && ring.current && lifecycle.impactFlashVisible) {
       const age = lifecycle.impactProgress
       flash.current.position.set(x, y, z)
-      flash.current.scale.setScalar((groundImpact ? .17 : .123) * cueScale * (1 + age * .38))
-      flash.current.material.opacity = (1 - age) ** 2
+      flash.current.scale.setScalar(blastRadius * .43 * cueScale * (.68 + age * .82))
+      flash.current.material.opacity = (1 - age) ** 1.35
       ring.current.position.set(x, y, z)
       if (!groundImpact) ring.current.quaternion.copy(camera.quaternion)
-      ring.current.scale.setScalar((groundImpact ? .24 : .16) * cueScale * (1 + age * 1.25))
-      ring.current.material.opacity = (1 - age) * .8
+      ring.current.scale.setScalar(blastRadius * cueScale * (.3 + age * .91))
+      ring.current.material.opacity = (1 - age) ** 2 * .82
     }
   })
 
@@ -114,8 +129,11 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
         </mesh> : null}
     </> : null}
     {display !== 'launch' && effect.hit ? <>
-      <mesh ref={flash} geometry={flashGeometry} visible={false}>
-        <meshBasicMaterial color="#fff2c4" transparent depthTest={false} depthWrite={false} toneMapped={false}/>
+      {effect.damage > 0 ? <points ref={particles} geometry={impactParticleGeometry} visible={false} frustumCulled={false} raycast={() => {}} renderOrder={13}>
+        <shaderMaterial vertexShader={impactParticleVertex} fragmentShader={impactParticleFragment} uniforms={particleUniforms} transparent depthWrite={false} toneMapped={false}/>
+      </points> : null}
+      <mesh ref={flash} geometry={flashGeometry} visible={false} renderOrder={14}>
+        <meshBasicMaterial color="#fff2c4" blending={AdditiveBlending} transparent depthTest={false} depthWrite={false} toneMapped={false}/>
       </mesh>
       <mesh ref={ring} geometry={impactGeometry} rotation={groundImpact ? [-Math.PI / 2, 0, 0] : undefined} visible={false}>
         <meshBasicMaterial color="#ffb760" transparent depthTest={false} depthWrite={false} toneMapped={false}/>

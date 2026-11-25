@@ -1,0 +1,269 @@
+.campaign-menu {
+  --menu-ink: #07171b;
+  --menu-ivory: #faf0d8;
+  --menu-muted: #c3d3cd;
+  --menu-signal: #85e4e5;
+  --menu-rule: #7faaa566;
+  --menu-display: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: clamp(24px, 6dvh, 64px) clamp(28px, 4vw, 85px);
+  overflow: auto;
+  background: var(--menu-ink);
+  color: var(--menu-ivory);
+}
+
+.menu-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.menu-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 69% 23%;
+}
+
+.menu-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #06161af0, #06161ab8 25%, #06161a49 47%, transparent 65%),
+    linear-gradient(0deg, #06161a95, transparent 37%);
+}
+
+.campaign-menu > section {
+  flex: none;
+  width: min(45vw, 39rem);
+  margin-block: min(2dvh, 20px) auto;
+}
+
+.menu-kicker {
+  padding-bottom: 10px;
+  margin: 0 0 13px;
+  border-bottom: 1px solid var(--menu-rule);
+  color: var(--menu-ivory);
+  font: 700 clamp(13px, 1.4vw, 22px)/1.1 var(--menu-display);
+  letter-spacing: .14em;
+}
+
+.campaign-menu h1 {
+  width: min-content;
+  margin: 0;
+  color: var(--menu-ivory);
+  font: 800 clamp(48px, min(9.4vw, 17dvh), 158px)/.85 var(--menu-display);
+  letter-spacing: -.027em;
+}
+
+.menu-intro {
+  margin: 16px 0 0;
+  max-width: 47ch;
+  color: var(--menu-muted);
+  font: 500 clamp(13px, 1.05vw, 16px)/1.5 Inter, sans-serif;
+}
+
+.campaign-menu fieldset {
+  min-width: 0;
+  padding: 0 0 9px;
+  margin: clamp(18px, 3.4dvh, 34px) 0 clamp(12px, 2.8dvh, 26px);
+  border: 0;
+  border-bottom: 1px solid var(--menu-rule);
+}
+
+.campaign-menu legend {
+  width: 100%;
+  padding: 12px 0 7px;
+  border-top: 1px solid var(--menu-rule);
+  color: var(--menu-ivory);
+  font: 800 clamp(14px, 1.4vw, 21px)/1.1 var(--menu-display);
+  letter-spacing: .095em;
+}
+
+.difficulty-options {
+  display: grid;
+  gap: 2px;
+}
+
+.difficulty-options label {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.25vw, 20px);
+  min-height: 44px;
+  padding: 8px 10px;
+  border-left: 2px solid transparent;
+  cursor: pointer;
+}
+
+.difficulty-options label:hover {
+  background: #23514e66;
+}
+
+.difficulty-options label.selected {
+  border-color: var(--menu-signal);
+  background: #1d5553a8;
+}
+
+.difficulty-options input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--menu-signal);
+  color-scheme: dark;
+}
+
+.difficulty-options label > span {
+  flex: 1;
+  display: grid;
+  grid-template-columns: clamp(59px, 7.2vw, 105px) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.difficulty-options strong {
+  font: 800 clamp(15px, 1.6vw, 24px)/1.1 var(--menu-display);
+  letter-spacing: .035em;
+  text-transform: uppercase;
+}
+
+.difficulty-options small {
+  color: var(--menu-muted);
+  font: 500 clamp(11px, .96vw, 14px)/1.35 Inter, sans-serif;
+}
+
+.menu-start, .menu-resume button {
+  width: 100%;
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.menu-start {
+  min-height: clamp(50px, 7.3dvh, 74px);
+  background: var(--menu-ivory);
+  color: var(--menu-ink);
+  font: 800 clamp(20px, 2.4vw, 38px)/1.05 var(--menu-display);
+  letter-spacing: .035em;
+}
+
+.menu-start:hover {
+  background: #fff9ec;
+}
+
+.menu-start svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
+.menu-resume {
+  margin-top: 18px;
+}
+
+.campaign-menu .menu-resume button {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  border-color: #83ddda8a;
+  background: #133536ec;
+  color: var(--menu-ivory);
+  font: 800 17px/1.15 var(--menu-display);
+  letter-spacing: .06em;
+}
+
+.campaign-menu .menu-resume button:hover {
+  background: #1c484a;
+}
+
+.menu-resume span {
+  color: var(--menu-signal);
+  font: 600 10px/1.2 Inter, sans-serif;
+  letter-spacing: .06em;
+}
+
+.menu-footnote {
+  margin: 10px 0 0;
+  color: var(--menu-muted);
+  font: 400 11px/1.5 Inter, sans-serif;
+}
+
+.campaign-menu .online-menu {
+  border-color: var(--menu-rule);
+}
+
+.campaign-menu button:focus-visible, .campaign-menu input:focus-visible {
+  outline: 2px solid var(--menu-signal);
+  outline-offset: 3px;
+}
+
+@media (max-width: 930px) and (orientation: landscape) {
+  .campaign-menu > section {
+    min-width: min(100%, 23rem);
+  }
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .campaign-menu {
+    padding: clamp(142px, 25dvh, 250px) max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  }
+
+  .campaign-menu > section {
+    width: min(100%, 32rem);
+    margin: 0 auto;
+  }
+
+  .menu-art {
+    bottom: auto;
+    height: clamp(315px, 51dvh, 500px);
+  }
+
+  .menu-art img {
+    object-position: 62% 46%;
+  }
+
+  .menu-art::after {
+    background: linear-gradient(180deg, #07171b00 27%, #07171b99 57%, var(--menu-ink) 99%);
+  }
+
+  .menu-kicker {
+    margin-bottom: 10px;
+    font-size: 14px;
+  }
+
+  .campaign-menu h1 {
+    font-size: clamp(49px, 17vw, 92px);
+  }
+
+  .menu-intro {
+    margin-top: 12px;
+  }
+
+  .campaign-menu fieldset {
+    margin-block: 16px 13px;
+  }
+
+  .campaign-menu legend {
+    padding-top: 10px;
+    font-size: 16px;
+  }
+
+  .difficulty-options label {
+    min-height: 45px;
+  }
+
+  .menu-start {
+    font-size: 24px;
+  }
+}
