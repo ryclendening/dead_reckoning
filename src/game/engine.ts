@@ -29,6 +29,7 @@ export const SENSOR_RANGE: Record<Squadron['role'], number>={fighter:aircraftTyp
 export const RADAR_RANGE=RADAR_BASE_RANGE
 const MAX_EXECUTION_SECONDS=90
 const FIGHTER_MERGE_RANGE=1.2
+const FIGHTER_INTERCEPT_DASH=1.5
 export const REINFORCEMENT_OPTIONS:Record<ReinforcementType,{label:string;scoreCost:number;commandCost:number;reserveCost:number;summary:string}>={
   'alert-cap':{label:'ALERT FIGHTERS',scoreCost:3,commandCost:1,reserveCost:1,summary:'Vector a reserve pair to the current fighter contact.'},
   'replacement-flight':{label:'REPLACEMENT FLIGHT',scoreCost:4,commandCost:1,reserveCost:1,summary:'Restore one observed combat loss for the next round.'},
@@ -182,7 +183,7 @@ export function battleScoreAt(result:RoundResult,seconds:number){return result.e
 export function attritionCreditAt(result:RoundResult,seconds:number){return result.events.reduce((score,event)=>event.time<=seconds&&(event.title==='AIRCRAFT LOST'||event.title==='ENEMY AIRCRAFT LOST')?score+2:score,0)}
 export function supportCreditsAt(result:RoundResult,seconds:number){return Math.max(0,battleScoreAt(result,seconds)+attritionCreditAt(result,seconds)-result.reinforcementCalls.reduce((sum,call)=>sum+call.scoreCost,0))}
 
-type SimUnit={id:string;callsign:string;role:Role;friendly:boolean;position:Point;facing:Point;route:Point[];waypoint:number;plannedReturnStart?:number;returnWaypoint?:number;mode:FlightMode;targetId?:string;strength:number;morale:number;aircraft:number;maxAircraft:number;traveled:number;frames:UnitFrame[];observed:Set<string>;source:Squadron|EnemyFlight;terrainKnowledge?:TerrainMap;protectedPosition?:Point;protectOrderEnded?:boolean;launchFieldId?:string;plannedFieldId?:string;recoveryFieldId?:string;recoveryCommanded?:boolean;strikeLaunched?:boolean;bombReleased?:Set<number>;diverted?:boolean;trapped?:boolean;strandedCenter?:Point;strandedAngle?:number;loopStart?:number;plannedPatrolReturnFuel?:number;interceptAim?:Point}
+type SimUnit={id:string;callsign:string;role:Role;friendly:boolean;position:Point;facing:Point;route:Point[];waypoint:number;plannedReturnStart?:number;returnWaypoint?:number;mode:FlightMode;targetId?:string;strength:number;morale:number;aircraft:number;maxAircraft:number;traveled:number;frames:UnitFrame[];observed:Set<string>;source:Squadron|EnemyFlight;terrainKnowledge?:TerrainMap;protectedPosition?:Point;protectOrderEnded?:boolean;launchFieldId?:string;plannedFieldId?:string;recoveryFieldId?:string;recoveryCommanded?:boolean;strikeLaunched?:boolean;bombReleased?:Set<number>;diverted?:boolean;trapped?:boolean;strandedCenter?:Point;strandedAngle?:number;loopStart?:number;plannedPatrolReturnFuel?:number;intercept?:{aim:Point;speed:number}}
 type AirContact={target:SimUnit;source:'radar'|'visual'}
 type TransitionUnit=(unit:SimUnit,mode:FlightMode,time:number,reason:string,targetId?:string,source?:'radar'|'visual')=>void
 type AddCombatEvent=(tone:CombatEvent['tone'],title:string,detail:string,position?:Point,time?:number)=>void
@@ -237,15 +238,21 @@ function selectAirTarget(unit:SimUnit,contacts:AirContact[],recovery:Point,homeB
   return nearest
 }
 
-function interceptAim(unit:SimUnit,contact:AirContact,previous:Point|undefined,recovery:Point,protectedPosition?:Point):Point{
-  const target=contact.target.position
-  if(!previous||contact.source!=='visual')return [...target]
-  // Lead a crossing contact using consecutive observations. Close in on its
-  // observed position once within merge range.
-  const lead=Math.min(1,Math.max(0,(distance(unit.position,target)-FIGHTER_MERGE_RANGE)/flightSpeedFor(unit.source)))
-  const aim:Point=[target[0]+(target[0]-previous[0])*lead/TICK_SECONDS,target[1]+(target[1]-previous[1])*lead/TICK_SECONDS]
-  return mayContinueMissionPursuit(unit.source as Squadron,aim,protectedPosition,contact.source)
-    &&hasFuelForIntercept(unit,aim,recovery)?aim:[...target]
+function interceptManeuver(unit:SimUnit,contact:AirContact,previous:Point|undefined,recovery:Point,protectedPosition?:Point):NonNullable<SimUnit['intercept']>{
+  const target=contact.target.position,cruise=flightSpeedFor(unit.source)
+  if(!previous||contact.source!=='visual')return {aim:[...target],speed:cruise}
+  const separation=distance(unit.position,target)
+  if(separation<=FIGHTER_MERGE_RANGE)return {aim:[...target],speed:cruise}
+
+  const velocity:Point=[(target[0]-previous[0])/TICK_SECONDS,(target[1]-previous[1])/TICK_SECONDS]
+  const awaySpeed=(velocity[0]*(target[0]-unit.position[0])+velocity[1]*(target[1]-unit.position[1]))/separation
+  // A fighter matching pace from behind needs a closing speed to reach the
+  // existing merge range. Use observed motion for the dash and the lead.
+  const speed=contact.target.role==='fighter'&&awaySpeed>=cruise*.8?cruise*FIGHTER_INTERCEPT_DASH:cruise
+  const lead=Math.min(1,(separation-FIGHTER_MERGE_RANGE)/speed)
+  const aim:Point=[target[0]+velocity[0]*lead,target[1]+velocity[1]*lead]
+  const leadAllowed=mayContinueMissionPursuit(unit.source as Squadron,aim,protectedPosition,contact.source)&&hasFuelForIntercept(unit,aim,recovery)
+  return {aim:leadAllowed?aim:[...target],speed}
 }
 const fighterSide=(unit:SimUnit):'friendly'|'hostile'=>unit.friendly?'friendly':'hostile'
 function fighterMissionModifiers(attacker:SimUnit,defender:SimUnit):CombatProbabilityRecord['modifiers']{
@@ -548,10 +555,11 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
       if(u.mode==='following-route'&&u.plannedReturnStart!==undefined&&u.waypoint>=u.plannedReturnStart)beginRecovery(u,time,'route-complete')
       if(protectedFlight&&(terminal(protectedFlight)||protectedFlight.mode==='recovering')){beginRecovery(u,time,'protected-flight-ended');if(!u.protectOrderEnded){u.protectOrderEnded=true;const disposition=protectedFlight.mode==='destroyed'?'is destroyed':protectedFlight.mode==='recovering'?'turns for recovery':protectedFlight.mode==='recovered'?'lands':'becomes unavailable';if(u.friendly)add(protectedFlight.mode==='destroyed'?'warning':'friendly','PROTECT ORDER ENDS',`${u.callsign} leaves escort as ${protectedFlight.callsign} ${disposition}.`,u.position,time)}}
       if(u.mode==='following-route'&&protectedFlight&&!terminal(protectedFlight)&&protectedFlight.mode!=='recovering')destination=protectedFlight.position
-      else if(u.mode==='following-route')destination=u.route[u.waypoint]; else if(u.mode==='recovering')destination=u.returnWaypoint===undefined?home:u.route[u.returnWaypoint]??home; else if(u.mode==='intercepting')destination=u.interceptAim??u.position
+      else if(u.mode==='following-route')destination=u.route[u.waypoint]; else if(u.mode==='recovering')destination=u.returnWaypoint===undefined?home:u.route[u.returnWaypoint]??home; else if(u.mode==='intercepting')destination=u.intercept?.aim??u.position
       else if(u.mode==='attacking-recon'){const target=u.targetId?byId.get(u.targetId):undefined;destination=(target?.position??home) as never}
       if(!destination){beginRecovery(u,time,'route-complete');continue}
-      const step=flightSpeedFor(u.source)*TICK_SECONDS
+      const interceptSpeed=u.mode==='intercepting'?u.intercept?.speed:undefined
+      const step=(interceptSpeed??flightSpeedFor(u.source))*TICK_SECONDS
       const next=point(u.position,destination,step)
       const edgeHit=intersectMovementWithWorld(u.position,next,state.world.bounds)
       const movementPoint=edgeHit?.point??next
@@ -680,12 +688,14 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
       const recovery=ownAssets.find(asset=>asset.id===u.recoveryFieldId)?.position??ownHome
       const order=u.source as Squadron
       const protectedPosition=order.protectedTargetId?byId.get(order.protectedTargetId)?.position:order.protectedPoint
-      const choice=(u.friendly||cpuActive)&&u.mode!=='recovering'?selectAirTarget(u,seen,recovery,ownHome,protectedPosition):undefined
+      const gunPassSpent=(targetId:string)=>returnShots.has(`${u.id}:${targetId}`)
+      const choice=(u.friendly||cpuActive)&&u.mode!=='recovering'
+        ?selectAirTarget(u,seen.filter(contact=>!gunPassSpent(contact.target.id)),recovery,ownHome,protectedPosition):undefined
       const decision=decideReaction({destroyed:u.mode==='destroyed',inDirectCombat:false,recoveryCommanded:!!u.recoveryCommanded,recoveryRequired:u.mode==='recovering',actionableTargetId:choice?.target.id,missionAvailable:u.waypoint<u.route.length})
       if(decision.state==='recovering'){if(u.mode!=='recovering')transition(u,'recovering',time,decision.reason);return}
       if(decision.state==='intercept'&&choice){
         const tracked=previousAirContacts.get(u.id)?.some(contact=>contact.target.id===choice.target.id)
-        u.interceptAim=interceptAim(u,choice,tracked?strikeLegs.get(choice.target.id)?.position:undefined,recovery,protectedPosition)
+        u.intercept=interceptManeuver(u,choice,tracked?strikeLegs.get(choice.target.id)?.position:undefined,recovery,protectedPosition)
         if(u.mode!=='intercepting'||u.targetId!==choice.target.id){
           transition(u,'intercepting',time,choice.source==='visual'?'visual-contact-in-responsibility':'radar-contact-in-responsibility',choice.target.id,choice.source)
           plans.push({squadronId:u.id,targetId:choice.target.id,start:time,end:time,source:choice.source,outcome:'merge'})
@@ -696,9 +706,12 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
       if(decision.state==='mission'&&u.mode!=='following-route'){
         const wasIntercepting=u.mode==='intercepting'
         const contact=wasIntercepting?seen.find(item=>item.target.id===u.targetId&&!terminal(item.target)):undefined
+        const passComplete=wasIntercepting&&u.targetId!==undefined&&gunPassSpent(u.targetId)
         const missionBreak=contact&&!mayContinueMissionPursuit(order,contact.target.position,protectedPosition,contact.source)
-        transition(u,'following-route',time,missionBreak?'mission-pursuit-limit':decision.reason)
-        if(missionBreak&&u.friendly){
+        transition(u,'following-route',time,passComplete?'gun-pass-complete':missionBreak?'mission-pursuit-limit':decision.reason)
+        if(passComplete&&u.friendly){
+          add('friendly','FIGHTER INTERCEPT ENDS',`${u.callsign} completes its gun pass and resumes its patrol.`,u.position,time)
+        }else if(missionBreak&&u.friendly){
           const protecting=order.mission==='defensive-cap'
           add('friendly',protecting?'PROTECT BREAKS PURSUIT':'PATROL BREAKS PURSUIT',
             `${u.callsign} breaks off at the ${protecting?'cover ring':'radar corridor'} and resumes its patrol.`,u.position,time)

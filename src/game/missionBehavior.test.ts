@@ -101,6 +101,43 @@ describe('mission-based aircraft behavior',()=>{
     expect(result.combatSequences.some(sequence=>sequence.kind==='dogfight'&&sequence.participantIds.includes('viper'))).toBe(true)
   })
 
+  it.each([false,true])('closes on a same-speed fighter flying away (recovering: %s)',enemyRecovering=>{
+    const state=createMatch(7301,'medium',false)
+    const home:Point=[-8,0],enemyLaunch:Point=[-4.9,0]
+    const enemyHome:Point=enemyRecovering?[10,0]:enemyLaunch
+    const route:Point[]=[home,[10,0]]
+    const enemyRoute:Point[]=enemyRecovering?[enemyLaunch,[-4.5,0]]:[enemyLaunch,[10,0],enemyHome]
+    const enemyBase=state.enemyAssets.find(asset=>asset.kind==='base')!
+    state.playerAssets=state.playerAssets.filter(asset=>asset.kind==='base').map(asset=>({...asset,position:home}))
+    state.enemyAssets=[{...enemyBase,position:enemyHome,basedFormationIds:[]}]
+    if(enemyRecovering)state.enemyAssets.push({...enemyBase,id:'e-fob',kind:'fob',position:enemyLaunch,basedFormationIds:['red-fighter']})
+    state.squadrons=state.squadrons.map(fighter=>fighter.id==='viper'
+      ?{...fighter,mission:'forward-patrol',route,routeIngress:route,sortieOrdered:true}
+      :{...fighter,sortieOrdered:false})
+    const cpu=state.cpu!
+    state.cpu={...cpu,plan:{round:state.round,objective:'patrol',reason:'Same-course contact',candidates:[],orders:cpu.formations.map(fighter=>fighter.id==='red-fighter'
+      ?{...fighter,mission:enemyRecovering?'defensive-cap':'transit',protectRadius:enemyRecovering ? .75 : undefined,route:enemyRoute,routeIngress:enemyRoute,sortieOrdered:true,plannedRecoveryFieldId:enemyBase.id}
+      :{...fighter,sortieOrdered:false})}}
+
+    const result=resolveRound(state)
+    expect(result.interceptPlans.find(plan=>plan.squadronId==='viper')).toMatchObject({targetId:'red-fighter',source:'visual'})
+    const friendlyTrack=result.unitTracks.find(track=>track.unitId==='viper')!
+    expect(friendlyTrack.frames.at(-1)!.traveledDistance).toBeLessThanOrEqual(40.001)
+    const shots=result.combatSequences.filter(sequence=>sequence.participantIds.includes('viper'))
+    if(enemyRecovering){
+      expect(shots.map(sequence=>sequence.kind)).toEqual(['flyby','flyby'])
+      const enemyTrack=result.unitTracks.find(track=>track.unitId==='red-fighter')!
+      expect(enemyTrack.frames.at(-1)).toMatchObject({mode:'recovered',position:enemyHome})
+      expect(result.interceptPlans.filter(plan=>plan.squadronId==='viper')).toHaveLength(1)
+      expect(result.behaviorIntervals).toContainEqual(expect.objectContaining({unitId:'viper',reason:'gun-pass-complete'}))
+    }else{
+      const dogfight=shots.find(sequence=>sequence.kind==='dogfight')
+      expect(dogfight).toBeDefined()
+      expect(dogfight!.start).toBeLessThan(4)
+      expect(dogfight!.exchanges[0].weapon).toBe('air-to-air-missile')
+    }
+  })
+
   it.each(['forward-patrol','defensive-cap'] as const)('repeats a %s circuit and saves fuel for the plotted return',mission=>{
     const state=createScenario('fob-recovery')
     const home=state.playerAssets.find(asset=>asset.kind==='base')!
