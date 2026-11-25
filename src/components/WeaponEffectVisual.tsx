@@ -37,14 +37,13 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
   const hitscan = kind === 'gun'
   const flak = kind === 'aaa'
   const groundImpact = kind === 'bomb' || kind === 'air-to-ground-missile'
-  const blastRadius = (groundImpact ? .73 : hitscan || flak ? .32 : .48) + Math.sqrt(clamp01(effect.damage / 100)) * .48
+  const blastRadius = (hitscan || flak ? .32 : .48) + Math.sqrt(clamp01(effect.damage / 100)) * .48
   const particleUniforms = useMemo(() => ({
     uAge: { value: 0 },
     uRadius: { value: 0 },
     uPixelsPerUnit: { value: 1 },
     uSpin: { value: stableUnitPhase(effect.id) },
-    uGround: { value: groundImpact ? 1 : 0 },
-  }), [effect.id, groundImpact])
+  }), [effect.id])
   const color = hitscan || flak ? '#ffe2a0' : kind === 'bomb' ? '#ffe6a9' : hostile ? '#ff9174' : '#8decef'
 
   useFrame(({ camera, gl, size }) => {
@@ -68,7 +67,7 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
     if (flash.current) flash.current.visible = lifecycle.impactFlashVisible
     if (ring.current) ring.current.visible = lifecycle.impactFlashVisible
     if (particles.current) particles.current.visible = lifecycle.impactBurstVisible
-    if (!lifecycle.trailVisible && !lifecycle.inFlight && !lifecycle.impactFlashVisible && !lifecycle.impactBurstVisible) return
+    if (!lifecycle.trailVisible && !lifecycle.inFlight && (groundImpact || !lifecycle.impactFlashVisible && !lifecycle.impactBurstVisible)) return
 
     const trackedTarget = targetTrack ? authorizedWeaponTarget(effect, time, seconds, targetTrack, targetContactStart) : effect.to
     const launchTarget = flak && targetTrack
@@ -99,7 +98,7 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
       projectile.current.quaternion.setFromUnitVectors(up, direction.set(...weaponTangent(effect, local, target)))
     }
     if (particles.current && lifecycle.impactBurstVisible) {
-      particles.current.position.set(x, y + (groundImpact ? .20 : 0), z)
+      particles.current.position.set(x, y, z)
       updateImpactParticles(particles.current.material, lifecycle.impactBurstProgress, blastRadius * Math.min(1.7, cueScale), pixelsPerUnit * gl.getPixelRatio())
     }
     if (flash.current && ring.current && lifecycle.impactFlashVisible) {
@@ -108,7 +107,7 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
       flash.current.scale.setScalar(blastRadius * .43 * cueScale * (.68 + age * .82))
       flash.current.material.opacity = (1 - age) ** 1.35
       ring.current.position.set(x, y, z)
-      if (!groundImpact) ring.current.quaternion.copy(camera.quaternion)
+      ring.current.quaternion.copy(camera.quaternion)
       ring.current.scale.setScalar(blastRadius * cueScale * (.3 + age * .91))
       ring.current.material.opacity = (1 - age) ** 2 * .82
     }
@@ -128,14 +127,14 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
           <meshBasicMaterial color={color} toneMapped={false}/>
         </mesh> : null}
     </> : null}
-    {display !== 'launch' && effect.hit ? <>
+    {!groundImpact && display !== 'launch' && effect.hit ? <>
       {effect.damage > 0 ? <points ref={particles} geometry={impactParticleGeometry} visible={false} frustumCulled={false} raycast={() => {}} renderOrder={13}>
         <shaderMaterial vertexShader={impactParticleVertex} fragmentShader={impactParticleFragment} uniforms={particleUniforms} transparent depthWrite={false} toneMapped={false}/>
       </points> : null}
       <mesh ref={flash} geometry={flashGeometry} visible={false} renderOrder={14}>
         <meshBasicMaterial color="#fff2c4" blending={AdditiveBlending} transparent depthTest={false} depthWrite={false} toneMapped={false}/>
       </mesh>
-      <mesh ref={ring} geometry={impactGeometry} rotation={groundImpact ? [-Math.PI / 2, 0, 0] : undefined} visible={false}>
+      <mesh ref={ring} geometry={impactGeometry} visible={false}>
         <meshBasicMaterial color="#ffb760" transparent depthTest={false} depthWrite={false} toneMapped={false}/>
       </mesh>
     </> : null}

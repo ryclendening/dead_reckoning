@@ -16,7 +16,6 @@ export const impactParticleVertex = /* glsl */ `
   uniform float uRadius;
   uniform float uPixelsPerUnit;
   uniform float uSpin;
-  uniform float uGround;
   varying float vSmoke;
   varying float vVariation;
 
@@ -29,7 +28,7 @@ export const impactParticleVertex = /* glsl */ `
     vec2 radial = mat2(c, -s, s, c) * position.xy;
     float sparkHeight = (0.3 + vVariation * 0.7) * spread - uAge * uAge * 0.48;
     float smokeHeight = (0.25 + vVariation * 0.73) * (uAge + 0.09);
-    float rise = mix(sparkHeight * mix(0.6, 1.0, uGround), smokeHeight, vSmoke);
+    float rise = mix(sparkHeight * 0.6, smokeHeight, vSmoke);
     vec3 offset = vec3(radial.x * drift, rise, radial.y * drift) * uRadius;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(offset, 1.0);
     float size = mix(0.18 - 0.11 * uAge, 0.30 + uAge * 0.53, vSmoke);

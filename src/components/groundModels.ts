@@ -1,4 +1,5 @@
 import { BoxGeometry, CylinderGeometry, MeshStandardMaterial, type BufferGeometry } from 'three'
+import type { Asset } from '../game/types'
 import { joinModel, paintGeometry } from './battlefieldModelGeometry'
 
 const concrete = '#8b8977'
@@ -6,6 +7,17 @@ const asphalt = '#414947'
 const metal = '#556564'
 const pale = '#d7d5b7'
 const wheel = '#2c3534'
+
+export const groundSiteFootprints = {
+  base: [2.22, .68],
+  fob: [1.35, .4],
+  decoy: [2, .5],
+  radar: [.66, .62],
+  sam: [.78, .7],
+  aaa: [.84, .84],
+} satisfies Record<Asset['kind'], [number, number]>
+
+export const runwayHeading = .2
 
 function box(width: number, height: number, depth: number, x: number, y: number, z: number, color: string) {
   return paintGeometry(new BoxGeometry(width, height, depth).translate(x, y, z), color)
@@ -17,7 +29,7 @@ function cylinder(top: number, bottom: number, height: number, x: number, y: num
 
 function mainAirfield() {
   return joinModel([
-    box(2.22, .061, .68, 0, .02, 0, concrete),
+    box(groundSiteFootprints.base[0], .061, groundSiteFootprints.base[1], 0, .02, 0, concrete),
     box(2.14, .032, .54, 0, .059, 0, asphalt),
     ...[-.9, .9].flatMap(x => [-.135, .135].map(z => box(.16, .014, .057, x, .081, z, pale))),
     ...[-.51, 0, .51].map(x => box(.24, .012, .029, x, .079, 0, pale)),
@@ -45,10 +57,10 @@ export function groundSiteMaterial(hostile: boolean, operational: boolean) {
   return operational ? hostile ? hostileGroundMaterial : groundMaterial : damagedGroundMaterial
 }
 
-export const runwayModels = { base: mainAirfield(), fob: shortAirfield(1.35, .4), decoy: shortAirfield(2, .5) }
+export const runwayModels = { base: mainAirfield(), fob: shortAirfield(...groundSiteFootprints.fob), decoy: shortAirfield(...groundSiteFootprints.decoy) }
 
 export const radarBase = joinModel([
-  box(.66, .09, .62, 0, .05, 0, concrete),
+  box(groundSiteFootprints.radar[0], .09, groundSiteFootprints.radar[1], 0, .05, 0, concrete),
   box(.44, .25, .36, 0, .187, 0, metal),
   cylinder(.086, .12, .29, 0, .4, 0, metal),
   box(.25, .05, .17, 0, .22, .203, '#9fae94'),
@@ -68,7 +80,7 @@ export function samModel(capacity: number, remaining: number) {
 
   const spacing = .56 / Math.max(3, capacity)
   const mount = [
-    box(.78, .065, .7, 0, .035, 0, concrete),
+    box(groundSiteFootprints.sam[0], .065, groundSiteFootprints.sam[1], 0, .035, 0, concrete),
     box(.64, .121, .48, 0, .126, 0, wheel),
     box(.54, .155, .43, 0, .247, -.035, metal),
     box(.58, .065, .15, 0, .297, .17, '#7d8876'),

@@ -7,6 +7,8 @@ import { UnitCard3D } from './UnitCard3D'
 import { GroundSiteLabels } from './GroundSiteLabel'
 import { FighterAirframe } from './FighterAirframe'
 import { WeaponEffectVisual } from './WeaponEffectVisual'
+import { GroundDamageEffect, GroundScorch } from './GroundDamageEffect'
+import { groundDamageAt } from './groundDamagePresentation'
 import { DogfightWake } from './DogfightWake'
 import { TerrainRelief, useTerrainRelief } from './TerrainRelief'
 import { aircraftCardData, assetCardData, flightActivityLabel } from '../game/unitCards'
@@ -35,7 +37,7 @@ import { advanceFrameClock, createFrameClock, type FrameClock } from '../game/fr
 import { identifiedAircraftType } from '../game/contactTracks'
 import { groundAttackProfile } from '../game/strikeRules'
 import { aircraftModel, aircraftSilhouetteAtScale, reinforcementSilhouetteMaterial } from './aircraftModels'
-import { groundSiteMaterial, radarBase, radarPanel, runwayModels, samModel } from './groundModels'
+import { groundSiteMaterial, radarBase, radarPanel, runwayHeading, runwayModels, samModel } from './groundModels'
 import type { MapObservation } from '../game/fog'
 import { combatManeuver, combatWindow, headingAngle, sampledBank, weaponDisplay, weaponVisibleAt } from './graphicsPresentation'
 
@@ -220,21 +222,12 @@ const FogOfWar=memo(function FogOfWar({geometry,mappedAreas,observations,present
 // Decorative geometry should not pick a site that sits behind it.
 const ignoreRaycast = () => {}
 
-function DamageSmoke({severity=.3,position=[0,.25,0]}:{severity?:number;position?:[number,number,number]}){
-  const ref=useRef<THREE.Group>(null)
-  const age=useRef(0)
-  useFrame((_,delta)=>{age.current+=delta;if(!ref.current)return;ref.current.children.forEach((child,index)=>{const cycle=(age.current*.23+index*.31)%1;child.position.y=cycle*.95;child.position.x=Math.sin(age.current*.75+index)*.1*cycle;const scale=.32+cycle*.45+severity*.25;child.scale.setScalar(scale);const material=(child as THREE.Mesh).material as THREE.MeshBasicMaterial;material.opacity=(1-cycle)*(.2+severity*.34)})})
-  return <group ref={ref} position={position}>{[0,1,2].map(i=><mesh key={i} position={[0,i*.18,0]} raycast={ignoreRaycast}><sphereGeometry args={[.22,7,5]}/><meshBasicMaterial color={i===0?'#282823':'#4a4a40'} transparent opacity={.4} depthWrite={false}/></mesh>)}</group>
-}
-
-function Runway({asset,executing,enemy=false,selected=false,onSelect}:{asset:Asset;executing:boolean;enemy?:boolean;selected?:boolean;onSelect?:()=>void}){
+function Runway({asset,enemy=false,selected=false,onSelect}:{asset:Asset;enemy?:boolean;selected?:boolean;onSelect?:()=>void}){
   const forward=asset.kind==='fob'
   const model=asset.kind==='base'?runwayModels.base:forward?runwayModels.fob:runwayModels.decoy
-  const severity=1-clamp01(asset.health/Math.max(1,asset.maxHealth))
-  return <group position={to3(asset.position,.14)} rotation={[0,.2,0]} onPointerDown={event=>{if(onSelect)event.stopPropagation()}} onClick={event=>{event.stopPropagation();onSelect?.()}}>
+  return <group position={to3(asset.position,.14)} rotation={[0,runwayHeading,0]} onPointerDown={event=>{if(onSelect)event.stopPropagation()}} onClick={event=>{event.stopPropagation();onSelect?.()}}>
     {selected?<mesh position={[0,.01,0]} rotation={[-Math.PI/2,0,0]} raycast={ignoreRaycast}><ringGeometry args={[forward?.62:.78,forward?.7:.86,32]}/><meshBasicMaterial color="#7ceaf0" depthTest={false}/></mesh>:null}
     <mesh geometry={model} material={groundSiteMaterial(enemy,isOperationalSite(asset))} castShadow dispose={null}/>
-    {executing&&asset.struck&&severity>0?<DamageSmoke severity={severity} position={[0,.22,-.1]}/>:null}
   </group>
 }
 
@@ -256,7 +249,6 @@ function Radar({asset,executing,enemy,selected=false,onSelect}:{asset:Asset;exec
     <SiteSelectionRing selected={selected}/>
     <mesh geometry={radarBase} material={material} castShadow dispose={null}/>
     <mesh ref={panel} geometry={radarPanel} material={material} position={[0,.64,0]} castShadow dispose={null}/>
-    {executing&&asset.struck&&asset.health<asset.maxHealth?<DamageSmoke severity={1-asset.health/asset.maxHealth} position={[0,.45,0]}/>:null}
   </group>
 }
 
@@ -350,7 +342,6 @@ function Defense({asset,executing,enemy=true,selected=false,missiles=SAM_MISSILE
         <mesh position={[0,.28,0]}><boxGeometry args={[.45,.28,.2]}/><meshStandardMaterial color="#4d4036"/></mesh>
       </>
     }
-    {executing&&asset.struck&&asset.health<asset.maxHealth?<DamageSmoke severity={1-asset.health/asset.maxHealth} position={[0,.3,0]}/>:null}
   </group>
 }
 
@@ -711,8 +702,19 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
     })
     return observations.length?observations:EMPTY_MAP_OBSERVATIONS
   },[friendlyProjections,phase,squadrons])
-  const displayedPlayerAssets=playerAssets.map(asset=>phase==='execute'&&!groundAssetsProjected?projectGroundAssetAt(asset,executionResult,seconds):asset).filter(asset=>asset.health>0)
-  const displayedEnemyAssets=assets.map(asset=>{const timed=phase==='execute'&&!groundAssetsProjected?projectGroundAssetAt(asset,executionResult,seconds):asset;return observedAssetIds.has(asset.id)&&timed.intel==='unknown'?{...timed,intel:'probable' as const,confidence:70,hidden:false}:timed}).filter(asset=>asset.health>0&&!asset.hidden&&asset.intel!=='unknown').map(reportedEnemyAsset)
+  const projectedPlayerAssets=playerAssets.map(asset=>executing&&!groundAssetsProjected?projectGroundAssetAt(asset,executionResult,seconds):asset)
+  const displayedPlayerAssets=projectedPlayerAssets.filter(asset=>asset.health>0)
+  const visibleEnemyAssets=assets.map(asset=>{
+    const timed=executing&&!groundAssetsProjected?projectGroundAssetAt(asset,executionResult,seconds):asset
+    return observedAssetIds.has(asset.id)&&timed.intel==='unknown'?{...timed,intel:'probable' as const,confidence:70,hidden:false}:timed
+  }).filter(asset=>!asset.hidden&&asset.intel!=='unknown').map(reportedEnemyAsset)
+  const displayedEnemyAssets=visibleEnemyAssets.filter(asset=>asset.health>0)
+  const groundDamage=executionResult&&(executing||phase==='debrief')
+    ? groundDamageAt([...playerAssets,...visibleEnemyAssets],executionResult.combatSequences,executing?seconds:executionResult.duration)
+    : []
+  const struckSiteIds=new Set(groundDamage.map(damage=>damage.site.id))
+  const scorchedSites=[...projectedPlayerAssets,...visibleEnemyAssets].filter(asset=>
+    asset.health<asset.maxHealth&&(asset.health>0||struckSiteIds.has(asset.id)))
   const recoveryById=useMemo(()=>new globalThis.Map((executionResult?.recoveryOutcomes??[]).map(outcome=>[outcome.formationId,outcome])),[executionResult])
   const friendlyDefenseSites=phase==='deploy'&&positionedPlacementIds
     ? displayedPlayerAssets.filter(asset=>positionedPlacementIds.includes(asset.id))
@@ -839,12 +841,12 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
     {armedProtectPoint&&!protectPreview?<Billboard position={to3(armedProtectPoint,.82)} follow lockZ={false}><Text fontSize={.29} color="#bafff7" anchorX="center" anchorY="bottom" outlineWidth={.02} outlineColor="#142a28">DRAG TO SIZE RING</Text></Billboard>:null}
     {assignedStrike?<StrikeReleasePreview center={assignedStrike.position}/>:null}
     {assignedBombingTargets.map(({assignment,index,asset})=><StrikeReleasePreview key={`bomb-release-${assignment.targetId}`} center={asset.position} range={groundAttackProfile(selected).releaseRange} label={`BOMB RELEASE ${index+1} · ${groundAttackProfile(selected).releaseRange} UNITS`}/>)}
-    {displayedPlayerAssets.map(a=>{const chosen=a.id===selectedAssetId||phase==='deploy'&&a.id===placementId||phase==='plan'&&a.id===planningBaseId||phase==='execute'&&a.id===executionBaseId||phase==='adapt'&&a.id===economySelectionId;return a.kind==='base'||a.kind==='fob'||a.kind==='decoy'?<Runway key={a.id} asset={a} executing={executing} selected={chosen} onSelect={()=>selectFriendlyAsset(a)}/>:<Defense key={a.id} asset={a} executing={executing} enemy={false} selected={chosen} missiles={samStatusForPhase(a.id,phase,executionResult?.weaponEffects,seconds,a).remaining} onSelect={()=>selectFriendlyAsset(a)}/>})}
+    {displayedPlayerAssets.map(a=>{const chosen=a.id===selectedAssetId||phase==='deploy'&&a.id===placementId||phase==='plan'&&a.id===planningBaseId||phase==='execute'&&a.id===executionBaseId||phase==='adapt'&&a.id===economySelectionId;return a.kind==='base'||a.kind==='fob'||a.kind==='decoy'?<Runway key={a.id} asset={a} selected={chosen} onSelect={()=>selectFriendlyAsset(a)}/>:<Defense key={a.id} asset={a} executing={executing} enemy={false} selected={chosen} missiles={samStatusForPhase(a.id,phase,executionResult?.weaponEffects,seconds,a).remaining} onSelect={()=>selectFriendlyAsset(a)}/>})}
     {phase==='plan'||phase==='adapt'&&showResupplyAircraft ? <AirfieldAircraft key={phase}
       assets={playerAssets} squadrons={squadrons} selectedId={phase==='adapt'?economySelectionId:lockedPlan||routePlanningEnabled?selectedId:undefined}
       plannedIds={plannedFormationIds} repairIds={resupplyRepairIds} mode={phase==='adapt'?'service':lockedPlan?'review':'plan'}
       onSelect={phase==='adapt'?onEconomyFormationSelect:onPlanningFormationSelect}/> : null}
-    {displayedEnemyAssets.map(a=>{const chosen=a.id===selectedAssetId||selectingGroundTarget&&a.intel==='confirmed'||a.id===assignedStrike?.id||assignedBombingTargets.some(item=>item.asset.id===a.id);return (a.kind==='base'||a.kind==='fob'||a.kind==='decoy')&&a.intel!=='unknown'?<Runway key={a.id} asset={a} executing={executing} enemy selected={chosen} onSelect={()=>selectEnemyAsset(a)}/>:<Defense key={a.id} asset={a} executing={executing} selected={chosen} missiles={samStatusForPhase(a.id,phase,executionResult?.weaponEffects,seconds,a).remaining} onSelect={()=>selectEnemyAsset(a)}/>})}
+    {displayedEnemyAssets.map(a=>{const chosen=a.id===selectedAssetId||selectingGroundTarget&&a.intel==='confirmed'||a.id===assignedStrike?.id||assignedBombingTargets.some(item=>item.asset.id===a.id);return (a.kind==='base'||a.kind==='fob'||a.kind==='decoy')&&a.intel!=='unknown'?<Runway key={a.id} asset={a} enemy selected={chosen} onSelect={()=>selectEnemyAsset(a)}/>:<Defense key={a.id} asset={a} executing={executing} selected={chosen} missiles={samStatusForPhase(a.id,phase,executionResult?.weaponEffects,seconds,a).remaining} onSelect={()=>selectEnemyAsset(a)}/>})}
     <GroundSiteLabels sites={[...displayedPlayerAssets.map(asset=>({asset,enemy:false})),...displayedEnemyAssets.map(asset=>({asset,enemy:true}))].flatMap(({asset,enemy})=>{
       const data=assetCardData(asset,enemy,phase,executionResult,seconds)
       if(!data)return []
@@ -886,10 +888,13 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
       if(!targetAuthorized&&!launchOnly)return []
       const targetProjection=hostileProjections.get(effect.targetId)
       const display=weaponDisplay(effect,launchOnly)
+      if(display==='impact'&&(effect.kind==='bomb'||effect.kind==='air-to-ground-missile'))return []
       const targetTrack=display==='full'&&(effect.kind==='sam'||effect.kind==='aaa')?unitTrackFor(executionResult,effect.targetId):undefined
       const hostileSource=hostileFlightIds.has(effect.sourceId)||assets.some(asset=>asset.id===effect.sourceId)
       return <WeaponEffectVisual key={effect.id} effect={effect} seconds={seconds} sceneClock={sceneClock} targetTrack={targetTrack} targetContactStart={targetProjection?.visibleSince} display={display} hostile={hostileSource}/>
     }):null}
+    {scorchedSites.map(site=><GroundScorch key={site.id} site={site}/>)}
+    {groundDamage.map(damage=><GroundDamageEffect key={damage.site.id} damage={damage} sceneClock={sceneClock} debrief={phase==='debrief'}/>)}
     {phase==='debrief'&&executionResult?<DebriefMapOverlay sites={debriefSites} focusPoint={focusPoint} focusedEvent={focusedDebriefEvent} onFocus={onDebriefFocus}/>:null}
     <mesh position={[presentationCenter[0],.001,presentationCenter[1]]} rotation={[-Math.PI/2,0,0]} onPointerDown={down} onPointerMove={mapMove} onClick={mapClick} onPointerLeave={()=>setConstructionHover(undefined)}><planeGeometry args={[boundsWidth(resolvedPresentationBounds),boundsDepth(resolvedPresentationBounds)]}/><meshBasicMaterial transparent opacity={0} depthWrite={false}/></mesh>
   </AircraftSilhouette>
