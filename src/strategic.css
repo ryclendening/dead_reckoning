@@ -26,7 +26,7 @@
   white-space: nowrap;
 }
 .match-header .dev-menu { position: relative; inset: auto; z-index: 2; }
-.match-header .dev-menu > div { right: 0; }
+.match-header .dev-menu > div { inset: calc(100% + 4px) 0 auto auto; }
 .match-round { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: center; gap: 2px 10px; }
 .match-round span { color: #cad5be; white-space: nowrap; }
 .match-round strong { color: #ecf4e8; }

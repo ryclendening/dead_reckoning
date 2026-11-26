@@ -10,41 +10,58 @@ const DRAG_SLOP = 8
 const waypointPlane = new Plane(new Vector3(0, 1, 0), -WAYPOINT_HEIGHT)
 
 type ProtectDraft = { center: Point; radius: number }
-type ProtectDrag = { id: number; x: number; y: number; center: Point; moved: boolean }
+type ProtectGesture = {
+  id: number
+  x: number
+  y: number
+  center: Point
+  fromCenter: boolean
+  touch: boolean
+  moved: boolean
+}
+
+function radiusAt(center: Point, edge: Point) {
+  return Math.hypot(edge[0] - center[0], edge[1] - center[1])
+}
 
 export function useProtectGesture(
-  selectedWaypoint: Point | undefined,
-  onConfirm: ((center: Point, radius: number) => void) | undefined,
+  waypoint: Point | undefined,
+  armed: boolean,
+  onConfirm: ((center: Point, radius: number) => boolean) | undefined,
+  onToggle: () => void,
   onDeselect: () => void,
 ) {
   const camera = useThree(state => state.camera)
   const canvas = useThree(state => state.gl.domElement)
   const [preview, setPreview] = useState<ProtectDraft>()
-  const currentWaypoint = useEffectEvent(() => onConfirm ? selectedWaypoint : undefined)
+  const [usingTouch, setUsingTouch] = useState(false)
+  const currentWaypoint = useEffectEvent(() => onConfirm ? waypoint : undefined)
+  const isArmed = useEffectEvent(() => armed)
   const confirm = useEffectEvent((center: Point, radius: number) => onConfirm?.(center, radius))
+  const toggle = useEffectEvent(() => onToggle())
   const deselect = useEffectEvent(() => onDeselect())
-  const enabled = Boolean(onConfirm)
+  const enabled = Boolean(waypoint && onConfirm)
 
   useEffect(() => {
     if (!enabled) return
     const ray = new Raycaster()
     const ndc = new Vector2()
     const hit = new Vector3()
-    let drag: ProtectDrag | undefined
+    let gesture: ProtectGesture | undefined
     let suppressClickUntil = 0
 
     function position(x: number, y: number): Point | undefined {
       const bounds = canvas.getBoundingClientRect()
+      if (!bounds.width || !bounds.height) return
       ndc.set((x - bounds.left) / bounds.width * 2 - 1, 1 - (y - bounds.top) / bounds.height * 2)
       ray.setFromCamera(ndc, camera)
       return ray.ray.intersectPlane(waypointPlane, hit) ? [hit.x, hit.z] : undefined
     }
 
     function cancel() {
-      if (!drag) return
-      const { id } = drag
-      drag = undefined
-      if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
+      const previous = gesture
+      gesture = undefined
+      if (previous?.touch && canvas.hasPointerCapture(previous.id)) canvas.releasePointerCapture(previous.id)
       setPreview(undefined)
     }
 
@@ -59,37 +76,66 @@ export function useProtectGesture(
       if (!center) return
       const { clientX: x, clientY: y, pointerId: id } = event
       const point = position(x, y)
-      if (!point || Math.hypot(point[0] - center[0], point[1] - center[1]) > WAYPOINT_HIT_RADIUS) return
+      if (!point) return
+      const fromCenter = radiusAt(center, point) <= WAYPOINT_HIT_RADIUS
+      const touch = event.pointerType === 'touch'
+      setUsingTouch(touch)
+      if (touch ? !fromCenter : !isArmed()) return
 
-      // Capture before MapControls sees the down event so only this drag draws a ring.
-      event.stopImmediatePropagation()
-      canvas.setPointerCapture(id)
-      drag = { id, x, y, center, moved: false }
+      gesture = { id, x, y, center, fromCenter, touch, moved: false }
+      if (touch) {
+        // Keep a drag starting on the handle separate from map panning.
+        event.stopImmediatePropagation()
+        canvas.setPointerCapture(id)
+      }
     }
 
     function move(event: PointerEvent) {
-      if (!drag || drag.id !== event.pointerId) return
-      event.stopImmediatePropagation()
-      drag.moved ||= Math.hypot(event.clientX - drag.x, event.clientY - drag.y) >= DRAG_SLOP
-      if (!drag.moved) return
-
+      const active = gesture?.id === event.pointerId ? gesture : undefined
+      if (active) {
+        active.moved ||= Math.hypot(event.clientX - active.x, event.clientY - active.y) >= DRAG_SLOP
+        if (active.touch) event.stopImmediatePropagation()
+      }
+      const center = currentWaypoint()
+      if (!center) return
+      const sizing = active?.touch ? active.moved && center === active.center
+        : event.pointerType !== 'touch' && event.buttons === 0 && isArmed()
+      if (!sizing) {
+        if (active?.moved) setPreview(undefined)
+        return
+      }
       const edge = position(event.clientX, event.clientY)
-      if (edge) setPreview({ center: drag.center, radius: clampProtectRadius(Math.hypot(edge[0] - drag.center[0], edge[1] - drag.center[1])) })
+      if (edge) setPreview({ center, radius: clampProtectRadius(radiusAt(center, edge)) })
     }
 
     function up(event: PointerEvent) {
-      if (!drag || drag.id !== event.pointerId) return
-      event.stopImmediatePropagation()
-      const { center, moved } = drag
+      const active = gesture
+      if (active?.id !== event.pointerId) return
+      const { center, touch, fromCenter } = active
+      const moved = active.moved || Math.hypot(event.clientX - active.x, event.clientY - active.y) >= DRAG_SLOP
       const edge = position(event.clientX, event.clientY)
-      suppressClickUntil = performance.now() + 400
       cancel()
-      if (!moved) deselect()
-      else if (edge && center === currentWaypoint()) confirm(center, Math.hypot(edge[0] - center[0], edge[1] - center[1]))
+      if (!touch && moved) return
+      // Let MapControls receive the mouse up to release its pan gesture.
+      if (touch) event.stopImmediatePropagation()
+      suppressClickUntil = performance.now() + 400
+      if (!edge || center !== currentWaypoint()) return
+      if (touch ? !moved : fromCenter) toggle()
+      else if (confirm(center, radiusAt(center, edge))) deselect()
     }
 
     function cancelPointer(event: PointerEvent) {
-      if (event.pointerId === drag?.id) cancel()
+      if (event.pointerId === gesture?.id) cancel()
+    }
+
+    function leave() {
+      if (!gesture?.touch) setPreview(undefined)
+    }
+
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || !isArmed() && !gesture?.touch) return
+      cancel()
+      deselect()
     }
 
     function click(event: MouseEvent) {
@@ -103,17 +149,21 @@ export function useProtectGesture(
     canvas.addEventListener('pointerup', up, true)
     canvas.addEventListener('pointercancel', cancelPointer, true)
     canvas.addEventListener('lostpointercapture', cancelPointer, true)
+    canvas.addEventListener('pointerleave', leave)
     canvas.addEventListener('click', click, true)
+    window.addEventListener('keydown', escape)
     return () => {
       canvas.removeEventListener('pointerdown', down, true)
       canvas.removeEventListener('pointermove', move, true)
       canvas.removeEventListener('pointerup', up, true)
       canvas.removeEventListener('pointercancel', cancelPointer, true)
       canvas.removeEventListener('lostpointercapture', cancelPointer, true)
+      canvas.removeEventListener('pointerleave', leave)
       canvas.removeEventListener('click', click, true)
+      window.removeEventListener('keydown', escape)
       cancel()
     }
   }, [camera, canvas, enabled])
 
-  return preview
+  return { preview: preview?.center === waypoint ? preview : undefined, usingTouch }
 }

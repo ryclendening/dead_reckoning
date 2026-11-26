@@ -502,16 +502,9 @@
 .phase-panel.online-wait-panel { grid-template-rows: auto auto 1fr; align-content: start; }
 .phase-panel.online-wait-panel p { align-self: start; }
 
-@media (min-width: 700px) {
-  .game-frame:is(.phase-deploy, .phase-plan, .phase-debrief, .phase-adapt, .phase-execute) { height: calc(100dvh - 44px); }
-}
-
 @media (orientation: landscape) and (max-height: 500px) {
-  .app-shell:has(.game-frame:is(.phase-deploy, .phase-plan, .phase-debrief, .phase-adapt, .phase-execute)) { padding: 0; }
   .game-frame:is(.phase-deploy, .phase-plan, .phase-debrief, .phase-adapt, .phase-execute) {
     --landscape-panel-width: clamp(326px, 48%, 420px);
-    width: 100%;
-    height: 100dvh;
   }
   .battlefield-workspace { flex-direction: row; }
   .phase-plan .battlefield-workspace, .phase-adapt .battlefield-workspace:has(> .resupply-bar) { flex-direction: column; }

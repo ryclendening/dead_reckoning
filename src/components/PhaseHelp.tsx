@@ -19,7 +19,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
     title: 'Planning',
     tips: [
       ['Choose a formation', 'Tap the aircraft count above a runway, then choose a formation from the fan. Use the Airfield map control to find a runway. Tap the runway itself to set a destination while editing.'],
-      ['Fighter orders', 'Tap the map to plot a patrol. Tap its last waypoint again to select it, then drag from it to size a Protect ring. Select P to resize the ring. Drag elsewhere to pan. Tap a friendly airfield for Transit or use Escort for a flight with a confirmed order.'],
+      ['Fighter orders', 'Plot a patrol on the map. For Protect, click the last waypoint, then click the ring edge. On a touch screen, drag from the last waypoint and release at the edge. Use the P marker to resize an existing ring. Drag open map space to pan. Select a friendly airfield for Transit or use Escort for a flight with a confirmed order.'],
       ['Hunting and patrol time', 'Forward Patrol chases visible enemy aircraft and uses radar tracks inside the shaded corridor. Protect chases contacts inside its ring. Fighters repeat the patrol until they need the remaining fuel to land. Escorts also leave when the flight they’re protecting turns back.'],
       ['Inspect a site', 'Tap a site to see HP and status. A recovered Survey Pod flight reveals the site’s range ring, dated to the round it was surveyed.'],
       ['Earn cash', 'Objectives shows the one-time payouts for destroying enemy defenses and recovering evidence of an upgrade.'],

@@ -422,19 +422,20 @@ export default function App(){
     stagePlanningOrder(order)
   }
   const selectProtectRing=(point:Point,radius:number)=>{
-    if(isPlanReadOnly()||!editingOrder||editingReturn)return
+    if(isPlanReadOnly()||!editingOrder||editingReturn)return false
     const order=mapProtectOrder(match,selected,point,radius)
-    if(!order)return
+    if(!order)return false
     const bounds=match.world.presentationBounds
     if(order.route.some(([x,z])=>x<bounds.minX||x>bounds.maxX||z<bounds.minZ||z>bounds.maxZ)){
       setRouteNotice('Keep the Protect ring inside the map.')
-      return
+      return false
     }
     const next={...match,squadrons:match.squadrons.map(item=>item.id===order.id?order:item)}
     const view=deriveRecoveryPlanningView(basingContext(next),order.id,order.route,flightRangeFor(order))
-    if(!view?.valid){setRouteNotice('Draw a smaller ring or shorten the approach.');return}
+    if(!view?.valid){setRouteNotice('Draw a smaller ring or shorten the approach.');return false}
     setSelectedAssetId(undefined)
     stagePlanningOrder(order)
+    return true
   }
   const placeAsset=useCallback((id:string,position:Point)=>{
     if(onlineRef.current?.view){if(!onlineRef.current.view.locked)void sendOnlineAction({type:'place',assetId:id,position});return}

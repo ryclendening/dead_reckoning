@@ -81,15 +81,16 @@ function CameraRig({phase,friendlyTerritory,planningBounds,presentationBounds,fo
   // Drawers resize the canvas, but must not change which views are legal.
   const limitHeight=Math.max(viewportHeight,poseMemory.current?.viewportWidth===viewportWidth?poseMemory.current.viewportHeight:0)
   const minimumZoom=useMemo(()=>Math.max(viewportWidth/Math.max(1,boundsWidth(presentationBounds)-2),limitHeight/Math.max(1,boundsDepth(presentationBounds)-2)),[presentationBounds,limitHeight,viewportWidth])
+  const maximumZoom=Math.max(64,minimumZoom*1.5,viewportHeight/presentation.followWorldHeight)
   useEffect(()=>{
     const remembered=poseMemory.current
     if(remembered?.focusInitialized&&remembered.lastFocusRequest===focusRequestKey&&remembered.lastFocus?.[0]===focusPoint?.[0]&&remembered.lastFocus?.[1]===focusPoint?.[1])return
-    if(focusRequestKey>0&&remembered?.lastFocusRequest!==focusRequestKey){const c=camera as THREE.OrthographicCamera;c.zoom=Math.min(64,Math.max(minimumZoom,focusZoom??overviewZoom));c.updateProjectionMatrix()}
+    if(focusRequestKey>0&&remembered?.lastFocusRequest!==focusRequestKey){const c=camera as THREE.OrthographicCamera;c.zoom=Math.min(maximumZoom,Math.max(minimumZoom,focusZoom??overviewZoom));c.updateProjectionMatrix()}
     const destination=focusPoint?[...focusPoint] as Point:undefined
     if(remembered){remembered.lastFocus=destination;remembered.lastFocusRequest=focusRequestKey;remembered.focusInitialized=true}
     focusDestination.current=destination
     focusPending.current=Boolean(destination)
-  },[camera,focusPoint?.[0],focusPoint?.[1],focusRequestKey,focusZoom,minimumZoom,overviewZoom,poseMemory])
+  },[camera,focusPoint?.[0],focusPoint?.[1],focusRequestKey,focusZoom,minimumZoom,maximumZoom,overviewZoom,poseMemory])
   const needsInitialization=poseMemory.current===undefined
   useLayoutEffect(()=>{
     const c=camera as THREE.OrthographicCamera,control=controls.current
@@ -99,13 +100,13 @@ function CameraRig({phase,friendlyTerritory,planningBounds,presentationBounds,fo
     c.up.set(...up)
     c.position.set(anchor[0]+offset[0],anchor[1]+offset[1],anchor[2]+offset[2])
     c.lookAt(anchor[0],anchor[1],anchor[2])
-    c.zoom=Math.min(64,Math.max(minimumZoom,remembered?.zoom??(presentation.kind==='command-map'?commandMapFitZoomForBounds({width:viewportWidth,height:viewportHeight},commandBoundsRef.current,minimumZoom):overviewZoom)))
+    c.zoom=Math.min(maximumZoom,Math.max(minimumZoom,remembered?.zoom??(presentation.kind==='command-map'?commandMapFitZoomForBounds({width:viewportWidth,height:viewportHeight},commandBoundsRef.current,minimumZoom,maximumZoom):overviewZoom)))
     c.updateProjectionMatrix()
     control.target.set(anchor[0],anchor[1],anchor[2])
     control.update()
     poseMemory.current={...poseMemory.current,target:[control.target.x,control.target.y,control.target.z],zoom:c.zoom,viewportWidth,viewportHeight:limitHeight}
     initialized.current=true
-  },[camera,presentation,poseMemory,minimumZoom,needsInitialization,overviewZoom])
+  },[camera,presentation,poseMemory,minimumZoom,maximumZoom,needsInitialization,overviewZoom])
   useLayoutEffect(()=>{
     // Adapt drawers crop the bottom of the view rather than recentering it.
     anchorCameraViewport(camera as THREE.OrthographicCamera,viewportWidth,viewportHeight,phase==='adapt'?limitHeight:viewportHeight)
@@ -115,11 +116,11 @@ function CameraRig({phase,friendlyTerritory,planningBounds,presentationBounds,fo
     if(remembered)remembered.lastFollowKey=followKey
     if(!followKey||followKey===previous||presentation.kind==='command-map')return
     const c=camera as THREE.OrthographicCamera
-    c.zoom=Math.min(64,Math.max(minimumZoom,viewportHeight/presentation.followWorldHeight))
+    c.zoom=Math.min(maximumZoom,Math.max(minimumZoom,viewportHeight/presentation.followWorldHeight))
     c.updateProjectionMatrix()
-  },[camera,followKey,minimumZoom,presentation,viewportHeight,poseMemory])
+  },[camera,followKey,minimumZoom,maximumZoom,presentation,viewportHeight,poseMemory])
   useFrame((_,delta)=>{const c=camera as THREE.OrthographicCamera,control=controls.current;if(!control||!initialized.current)return;if(focusPending.current&&focusDestination.current){const desired=new THREE.Vector3(focusDestination.current[0],0,focusDestination.current[1]),offset=desired.sub(control.target),distanceSq=offset.lengthSq(),shift=offset.multiplyScalar(distanceSq<.0004?1:Math.min(1,delta*5));control.target.add(shift);c.position.add(shift);if(distanceSq<.0004)focusPending.current=false}const halfWidth=size.width/(2*c.zoom),halfDepth=limitHeight/(2*c.zoom),padding=.75,safeMinX=presentationBounds.minX+halfWidth+padding,safeMaxX=presentationBounds.maxX-halfWidth-padding,safeMinZ=presentationBounds.minZ+halfDepth+padding,safeMaxZ=presentationBounds.maxZ-halfDepth-padding,minX=Math.max(planningBounds.minX,Math.min(safeMinX,safeMaxX)),maxX=Math.min(planningBounds.maxX,Math.max(safeMinX,safeMaxX)),minZ=Math.max(planningBounds.minZ,Math.min(safeMinZ,safeMaxZ)),maxZ=Math.min(planningBounds.maxZ,Math.max(safeMinZ,safeMaxZ)),nextX=minX<=maxX?THREE.MathUtils.clamp(control.target.x,minX,maxX):(presentationBounds.minX+presentationBounds.maxX)/2,nextZ=minZ<=maxZ?THREE.MathUtils.clamp(control.target.z,minZ,maxZ):(presentationBounds.minZ+presentationBounds.maxZ)/2,shift=new THREE.Vector3(nextX-control.target.x,0,nextZ-control.target.z);if(shift.lengthSq()>0){control.target.add(shift);c.position.add(shift)}control.update();anchorCameraViewport(c,viewportWidth,viewportHeight,phase==='adapt'?limitHeight:viewportHeight);poseMemory.current={...poseMemory.current,target:[control.target.x,control.target.y,control.target.z],zoom:c.zoom,viewportWidth,viewportHeight:limitHeight}})
-  return <MapControls ref={controls} makeDefault enableRotate={false} enableDamping dampingFactor={.12} screenSpacePanning minZoom={minimumZoom} maxZoom={64} mouseButtons={{LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN}} touches={{ONE:THREE.TOUCH.PAN,TWO:THREE.TOUCH.DOLLY_PAN}}/>
+  return <MapControls ref={controls} makeDefault enableRotate={false} enableDamping dampingFactor={.12} screenSpacePanning minZoom={minimumZoom} maxZoom={maximumZoom} mouseButtons={{LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN}} touches={{ONE:THREE.TOUCH.PAN,TWO:THREE.TOUCH.DOLLY_PAN}}/>
 }
 
 function HexOverlay({opacity,bounds,isValid,color}:{opacity:number;bounds:WorldBounds;isValid?:(point:Point)=>boolean;color:string}){
@@ -626,7 +627,7 @@ function enemyStatusAt(flight:EnemyFlight,frame:UnitFrame,initialStrength?:numbe
 }
 
 
-export interface BattlefieldProps {cameraMemory?:{current:CameraPoseSnapshot|undefined};squadrons:Squadron[]; assets:Asset[]; playerAssets:Asset[]; mappedAreas:Point[]; terrain?:TerrainMap; discoveredBoundaries?:BoundarySegment[]; presentationBounds?:WorldBounds; planningBounds?:WorldBounds; friendlyTerritory?:FriendlyTerritory; selectedId:string; followId?:string; focusPoint?:Point; focusRequestKey?:number; focusZoom?:number; focusedDebriefEvent?:string; onDebriefFocus?:DebriefFocus; placementId:string; positionedPlacementIds?:string[]; showDefenseCoverage?:boolean; groundAssetsProjected?:boolean; onPlacementSelect?:(id:string)=>void; planningBaseId?:string; executionBaseId?:string; planningRecoveryFieldId?:string; plannedFormationIds?:string[]; routeOrigin?:Point; editingReturn?:boolean; recoveryRoute?:Point[]; onReturnWaypoints?:(waypoints:Point[])=>boolean|void; routePlanningEnabled?:boolean; lockedPlan?:boolean; showMissionPreview?:boolean;  selectingGroundTarget?:boolean; onGroundTargetSelect?:(id:string)=>void; selectedAssetId?:string; inspectedFlightId?:string; onAssetInspect?:(id:string)=>void; onFlightInspect?:(id:string)=>void; escortPreview?:{targetId:string}; phase:Phase; progress:number; activeEvent?:CombatEvent; executionResult?:RoundResult; packageReview?:boolean; economySelectionId?:string; showResupplyAircraft?:boolean; resupplyRepairIds?:ReadonlySet<string>; onPlanningBaseSelect?:(id:string)=>void; onPlanningFormationSelect?:(id:string)=>void; onPlanningProtectRing?:(point:Point,radius:number)=>void; onPlanningRecoverySelect?:(id:string)=>void; onExecutionBaseSelect?:(id:string)=>void; onEconomySelect?:(id:string)=>void; onEconomyFormationSelect?:(id:string)=>void; construction?:{kind:ConstructibleAssetKind;placement?:Point;isValid:(point:Point)=>boolean;onStage:(point:Point)=>void}; isPlacementValid?:(point:Point)=>boolean; onRoute:(route:Point[])=>boolean|void; onPlace:(id:string,position:Point)=>void}
+export interface BattlefieldProps {cameraMemory?:{current:CameraPoseSnapshot|undefined};squadrons:Squadron[]; assets:Asset[]; playerAssets:Asset[]; mappedAreas:Point[]; terrain?:TerrainMap; discoveredBoundaries?:BoundarySegment[]; presentationBounds?:WorldBounds; planningBounds?:WorldBounds; friendlyTerritory?:FriendlyTerritory; selectedId:string; followId?:string; focusPoint?:Point; focusRequestKey?:number; focusZoom?:number; focusedDebriefEvent?:string; onDebriefFocus?:DebriefFocus; placementId:string; positionedPlacementIds?:string[]; showDefenseCoverage?:boolean; groundAssetsProjected?:boolean; onPlacementSelect?:(id:string)=>void; planningBaseId?:string; executionBaseId?:string; planningRecoveryFieldId?:string; plannedFormationIds?:string[]; routeOrigin?:Point; editingReturn?:boolean; recoveryRoute?:Point[]; onReturnWaypoints?:(waypoints:Point[])=>boolean|void; routePlanningEnabled?:boolean; lockedPlan?:boolean; showMissionPreview?:boolean;  selectingGroundTarget?:boolean; onGroundTargetSelect?:(id:string)=>void; selectedAssetId?:string; inspectedFlightId?:string; onAssetInspect?:(id:string)=>void; onFlightInspect?:(id:string)=>void; escortPreview?:{targetId:string}; phase:Phase; progress:number; activeEvent?:CombatEvent; executionResult?:RoundResult; packageReview?:boolean; economySelectionId?:string; showResupplyAircraft?:boolean; resupplyRepairIds?:ReadonlySet<string>; onPlanningBaseSelect?:(id:string)=>void; onPlanningFormationSelect?:(id:string)=>void; onPlanningProtectRing?:(point:Point,radius:number)=>boolean; onPlanningRecoverySelect?:(id:string)=>void; onExecutionBaseSelect?:(id:string)=>void; onEconomySelect?:(id:string)=>void; onEconomyFormationSelect?:(id:string)=>void; construction?:{kind:ConstructibleAssetKind;placement?:Point;isValid:(point:Point)=>boolean;onStage:(point:Point)=>void}; isPlacementValid?:(point:Point)=>boolean; onRoute:(route:Point[])=>boolean|void; onPlace:(id:string,position:Point)=>void}
 type BattlefieldSceneProps=BattlefieldProps&{poseMemory:{current:CameraPoseSnapshot|undefined}}
 function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,presentationBounds,planningBounds,friendlyTerritory,selectedId,followId,focusPoint,focusRequestKey,focusZoom,focusedDebriefEvent,onDebriefFocus,placementId,positionedPlacementIds,showDefenseCoverage=true,groundAssetsProjected=false,onPlacementSelect,planningBaseId,executionBaseId,planningRecoveryFieldId,plannedFormationIds=[],routeOrigin,editingReturn=false,recoveryRoute,onReturnWaypoints,routePlanningEnabled=false,lockedPlan=false,showMissionPreview=false,selectingGroundTarget=false,onGroundTargetSelect,selectedAssetId,inspectedFlightId,onAssetInspect,onFlightInspect,escortPreview,phase,progress,activeEvent,executionResult,packageReview,economySelectionId,showResupplyAircraft=false,resupplyRepairIds,onPlanningBaseSelect,onPlanningFormationSelect,onPlanningProtectRing,onPlanningRecoverySelect,onExecutionBaseSelect,onEconomySelect,onEconomyFormationSelect,construction,isPlacementValid,onRoute,onPlace,poseMemory}:BattlefieldSceneProps){
   const selected=squadrons.find(s=>s.id===selectedId)!
@@ -656,8 +657,10 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
   const canSetProtect=selected.mission==='forward-patrol'||selected.mission==='defensive-cap'&&fixedProtectEnd
   const protectIndex=onPlanningProtectRing&&canSetProtect&&!selected.protectedTargetId&&selected.routeIngress.length>1
     ?selected.routeIngress.length-1:undefined
-  const armedProtectPoint=protectIndex!==undefined&&activeWaypoint===protectIndex?selected.routeIngress[protectIndex]:undefined
-  const protectPreview=useProtectGesture(armedProtectPoint,onPlanningProtectRing,()=>setActiveWaypoint(undefined))
+  const protectPoint=protectIndex===undefined?undefined:selected.routeIngress[protectIndex]
+  const armedProtectPoint=activeWaypoint===protectIndex?protectPoint:undefined
+  const {preview:protectPreview,usingTouch}=useProtectGesture(protectPoint,Boolean(armedProtectPoint),onPlanningProtectRing,
+    ()=>{if(protectIndex!==undefined)selectWaypoint(protectIndex)},()=>setActiveWaypoint(undefined))
   useEffect(()=>{draft.current=[];setActiveWaypoint(undefined)},[selectedId,routePlanningEnabled,editingReturn,phase,selected.mission,selected.protectedTargetId])
   useEffect(()=>{
     if(!draft.current.length)return
@@ -838,7 +841,7 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
     {previewBattery?.kind==='radar'?<RadarCoverage asset={previewBattery} samGuidance={false} samPreview={false}/>:null}
     {previewBattery&&previewDefense?<BatteryCoverage asset={previewBattery} profile={previewDefense} preview/>:null}
     {protectPreview?<group position={to3(protectPreview.center,.19)}><Ring radius={protectPreview.radius} color="#7ceaf0" opacity={.95}/><Ring radius={.12} color="#7ceaf0" opacity={.9}/></group>:null}
-    {armedProtectPoint&&!protectPreview?<Billboard position={to3(armedProtectPoint,.82)} follow lockZ={false}><Text fontSize={.29} color="#bafff7" anchorX="center" anchorY="bottom" outlineWidth={.02} outlineColor="#142a28">DRAG TO SIZE RING</Text></Billboard>:null}
+    {armedProtectPoint&&(!usingTouch||!protectPreview)?<Billboard position={to3(armedProtectPoint,.82)} follow lockZ={false}><Text fontSize={.29} color="#bafff7" anchorX="center" anchorY="bottom" outlineWidth={.02} outlineColor="#142a28">{usingTouch?'DRAG TO SIZE RING':'CLICK TO SET EDGE'}</Text></Billboard>:null}
     {assignedStrike?<StrikeReleasePreview center={assignedStrike.position}/>:null}
     {assignedBombingTargets.map(({assignment,index,asset})=><StrikeReleasePreview key={`bomb-release-${assignment.targetId}`} center={asset.position} range={groundAttackProfile(selected).releaseRange} label={`BOMB RELEASE ${index+1} · ${groundAttackProfile(selected).releaseRange} UNITS`}/>)}
     {displayedPlayerAssets.map(a=>{const chosen=a.id===selectedAssetId||phase==='deploy'&&a.id===placementId||phase==='plan'&&a.id===planningBaseId||phase==='execute'&&a.id===executionBaseId||phase==='adapt'&&a.id===economySelectionId;return a.kind==='base'||a.kind==='fob'||a.kind==='decoy'?<Runway key={a.id} asset={a} selected={chosen} onSelect={()=>selectFriendlyAsset(a)}/>:<Defense key={a.id} asset={a} executing={executing} enemy={false} selected={chosen} missiles={samStatusForPhase(a.id,phase,executionResult?.weaponEffects,seconds,a).remaining} onSelect={()=>selectFriendlyAsset(a)}/>})}
