@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest'
 import {createMatch,enemyBaseFor} from './data'
-import {resolveRound} from './engine'
+import {createRoundSimulation,resolveRound} from './engine'
 import {generateRouteTemplate,protectOrbit} from './routeTemplates'
 import {createScenario} from './scenarios'
 import type {Point} from './types'
@@ -135,6 +135,42 @@ describe('mission-based aircraft behavior',()=>{
       expect(dogfight).toBeDefined()
       expect(dogfight!.start).toBeLessThan(4)
       expect(dogfight!.exchanges[0].weapon).toBe('air-to-air-missile')
+    }
+  })
+
+  it('merges with a receding fighter even when the chase starts off its rear quarter',()=>{
+    const state=createMatch(7301,'medium',false)
+    const home:Point=[-6,0], enemyLaunch:Point=[-4,3.4], enemyHome:Point=[6,3.4]
+    const ownRoute:Point[]=[home,[10,0]]
+    const enemyRoute:Point[]=[enemyLaunch,[1,3.4]]
+    const enemyBase=state.enemyAssets.find(asset=>asset.kind==='base')!
+    state.playerAssets=state.playerAssets.filter(asset=>asset.kind==='base').map(asset=>({...asset,position:home}))
+    state.enemyAssets=[
+      {...enemyBase,position:enemyHome,basedFormationIds:[]},
+      {...enemyBase,id:'e-fob',kind:'fob',position:enemyLaunch,basedFormationIds:['red-fighter']},
+    ]
+    state.squadrons=state.squadrons.map(fighter=>fighter.id==='viper'
+      ?{...fighter,mission:'forward-patrol',route:ownRoute,routeIngress:ownRoute,sortieOrdered:true}
+      :{...fighter,sortieOrdered:false})
+    const cpu=state.cpu!
+    cpu.plan={round:state.round,objective:'patrol',reason:'Fighter receding off the rear quarter',candidates:[],
+      orders:cpu.formations.map(fighter=>fighter.id==='red-fighter'
+        ?{...fighter,mission:'defensive-cap',protectRadius:.75,route:enemyRoute,routeIngress:enemyRoute,sortieOrdered:true,plannedRecoveryFieldId:enemyBase.id}
+        :{...fighter,sortieOrdered:false})}
+
+    const simulation=createRoundSimulation(state)
+    while(!simulation.complete&&!simulation.result.activeDogfights?.length)simulation.advance()
+    const engagement=simulation.result.activeDogfights?.[0]
+    expect(engagement).toMatchObject({participantIds:['viper','red-fighter']})
+    expect(engagement!.start).toBeLessThan(2.75)
+
+    while(!simulation.complete)simulation.advance()
+    const dogfight=simulation.result.combatSequences.find(sequence=>sequence.kind==='dogfight')
+    expect(dogfight?.exchanges.some(exchange=>exchange.phase==='merged')).toBe(true)
+    for(const id of engagement!.participantIds){
+      const frames=simulation.result.unitTracks.find(track=>track.unitId===id)!.frames.filter(frame=>frame.mode==='dogfighting')
+      expect(frames.length).toBeGreaterThan(1)
+      expect(frames.every(frame=>frame.position[0]===frames[0].position[0]&&frame.position[1]===frames[0].position[1])).toBe(true)
     }
   })
 

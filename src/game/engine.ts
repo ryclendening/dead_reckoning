@@ -245,10 +245,9 @@ function interceptManeuver(unit:SimUnit,contact:AirContact,previous:Point|undefi
   if(separation<=FIGHTER_MERGE_RANGE)return {aim:[...target],speed:cruise}
 
   const velocity:Point=[(target[0]-previous[0])/TICK_SECONDS,(target[1]-previous[1])/TICK_SECONDS]
-  const awaySpeed=(velocity[0]*(target[0]-unit.position[0])+velocity[1]*(target[1]-unit.position[1]))/separation
-  // A fighter matching pace from behind needs a closing speed to reach the
-  // existing merge range. Use observed motion for the dash and the lead.
-  const speed=contact.target.role==='fighter'&&awaySpeed>=cruise*.8?cruise*FIGHTER_INTERCEPT_DASH:cruise
+  const movingAway=velocity[0]*(target[0]-unit.position[0])+velocity[1]*(target[1]-unit.position[1])>0
+  // Close on receding fighters from crossing angles as well as directly astern.
+  const speed=contact.target.role==='fighter'&&movingAway?cruise*FIGHTER_INTERCEPT_DASH:cruise
   const lead=Math.min(1,(separation-FIGHTER_MERGE_RANGE)/speed)
   const aim:Point=[target[0]+velocity[0]*lead,target[1]+velocity[1]*lead]
   const leadAllowed=mayContinueMissionPursuit(unit.source as Squadron,aim,protectedPosition,contact.source)&&hasFuelForIntercept(unit,aim,recovery)
