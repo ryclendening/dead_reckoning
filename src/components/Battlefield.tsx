@@ -27,7 +27,7 @@ import { deriveFogMaskSize, MAPPED_RADIUS, updateLiveFogMask, updatePersistentFo
 import { fighterEngagementPresentationAt, openingPositionCuesAt, type OpeningPositionCue } from '../game/engagementPresentation'
 import { deriveFlightGlyph } from '../game/flightGlyph'
 import { AirfieldAircraft } from './AirfieldAircraft'
-import { fighterResponsibilityFor } from '../game/missionResponsibility'
+import { FighterOrderOverlay, PATROL_ROUTE_COLOR, ProtectArea } from './FighterOrderOverlay'
 import { cameraPresentationForPhase, commandMapFitZoomForBounds } from '../game/cameraPresentation'
 import { FOB_PLACEMENT_MAX_TERRITORY_GAP } from '../game/economy'
 import { friendlyTerritoryForAssets, territoryBounds, territoryRegions } from '../game/territory'
@@ -387,40 +387,17 @@ function SearchAreaOverlay({points,selected,tintColor}:{points:Point[];selected:
   return <group renderOrder={2}><mesh position={to3(center,.026)} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[width,height]}/><meshBasicMaterial color={color} transparent opacity={selected ? .12 : .045} depthTest={false} depthWrite={false}/></mesh><Line points={[to3([minX,minZ],.034),to3([maxX,minZ],.034),to3([maxX,maxZ],.034),to3([minX,maxZ],.034),to3([minX,minZ],.034)]} color={color} transparent opacity={selected ? .9 : .32} lineWidth={selected?1.4:.8} depthTest={false}/>{vertical.map((x,index)=><Line key={`vertical-${index}`} points={[to3([x,minZ],.032),to3([x,maxZ],.032)]} color={color} transparent opacity={selected ? .5 : .16} lineWidth={.65} depthTest={false}/>) }{horizontal.map((z,index)=><Line key={`horizontal-${index}`} points={[to3([minX,z],.033),to3([maxX,z],.033)]} color={color} transparent opacity={selected ? .5 : .16} lineWidth={.65} depthTest={false}/>)}</group>
 }
 
-function ResponsibilityCircle({center,radius,selected}:{center:Point;radius:number;selected:boolean}){
-  const points=useMemo(()=>Array.from({length:65},(_,index)=>{const angle=index*Math.PI*2/64;return to3([center[0]+Math.cos(angle)*radius,center[1]+Math.sin(angle)*radius],.042)}),[center,radius])
-  return <group renderOrder={8}><Line points={points} color="#9ee6a8" transparent opacity={selected?.9:.25} lineWidth={selected?1.7:.8} depthTest={false}/></group>
-}
-
 function StrikeReleasePreview({center,range=6,label='MISSILE RELEASE · 6 UNITS'}:{center:Point;range?:number;label?:string}){
   const points=useMemo(()=>Array.from({length:97},(_,index)=>{const angle=index*Math.PI*2/96;return to3([center[0]+Math.cos(angle)*range,center[1]+Math.sin(angle)*range],.035)}),[center,range])
   return <group renderOrder={7}><group position={to3(center,.065)}><Ring radius={.75} color="#f1c65b" opacity={.95} dashed={false} lineWidth={2}/></group><mesh position={to3(center,.026)} rotation={[-Math.PI/2,0,0]}><circleGeometry args={[range,64]}/><meshBasicMaterial color="#d99a25" transparent opacity={.055} depthWrite={false}/></mesh><Line points={points} color="#f1c65b" transparent opacity={.78} dashed dashSize={.28} gapSize={.18} lineWidth={1.2} depthTest={false}/><Billboard position={to3([center[0],center[1]-range-.32],.09)} follow lockZ={false}><Text fontSize={.17} color="#f4d074" anchorX="center" outlineWidth={.012} outlineColor="#201708">{label}</Text></Billboard></group>
 }
-
-function ResponsibilityCorridor({path,halfWidth,selected}:{path:Point[];halfWidth:number;selected:boolean}){
-  const geometry=useMemo(()=>{
-    const points=path.slice(0,64),xs=points.map(point=>point[0]),zs=points.map(point=>point[1])
-    const minX=Math.min(...xs)-halfWidth,maxX=Math.max(...xs)+halfWidth,minZ=Math.min(...zs)-halfWidth,maxZ=Math.max(...zs)+halfWidth
-    return {center:[(minX+maxX)/2,(minZ+maxZ)/2] as Point,width:maxX-minX,depth:maxZ-minZ,points:[...points.map(point=>new THREE.Vector2(...point)),...Array.from({length:64-points.length},()=>new THREE.Vector2())],count:points.length}
-  },[halfWidth,path])
-  return <mesh position={to3(geometry.center,.045)} rotation={[-Math.PI/2,0,0]} renderOrder={8}>
-    <planeGeometry args={[geometry.width,geometry.depth]}/>
-    <shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} uniforms={{uPoints:{value:geometry.points},uCount:{value:geometry.count},uWidth:{value:halfWidth},uOpacity:{value:selected?.09:.02}}} vertexShader={`varying vec2 vWorld; void main(){vec4 world=modelMatrix*vec4(position,1.0);vWorld=world.xz;gl_Position=projectionMatrix*viewMatrix*world;}`} fragmentShader={`uniform vec2 uPoints[64];uniform int uCount;uniform float uWidth;uniform float uOpacity;varying vec2 vWorld;void main(){float distanceToRoute=1.0e6;for(int i=0;i<63;i++){if(i>=uCount-1)break;vec2 a=uPoints[i];vec2 b=uPoints[i+1];vec2 delta=b-a;float t=clamp(dot(vWorld-a,delta)/max(dot(delta,delta),0.00001),0.0,1.0);distanceToRoute=min(distanceToRoute,length(vWorld-(a+t*delta)));}float edge=1.0-smoothstep(uWidth-0.12,uWidth+0.12,distanceToRoute);gl_FragColor=vec4(0.62,0.9,0.66,uOpacity*edge);}`}/>
-  </mesh>
-}
-
-const ResponsibilityOverlay=memo(function ResponsibilityOverlay({squadron,selected,protectedPosition}:{squadron:Squadron;selected:boolean;protectedPosition?:Point}){
-  const responsibility=useMemo(()=>fighterResponsibilityFor(squadron,protectedPosition),[squadron,protectedPosition])
-  if(!responsibility)return null
-  return responsibility.kind==='circle'?<ResponsibilityCircle center={responsibility.center} radius={responsibility.radius} selected={selected}/>:<ResponsibilityCorridor path={responsibility.path} halfWidth={responsibility.halfWidth} selected={selected}/>
-})
 
 function Route({squadron,selected,packageReview=false,recoveryLabel,escortRoute=false,showPattern=true,returnRoute}:{squadron:Squadron,selected:boolean,packageReview?:boolean;recoveryLabel?:string;escortRoute?:boolean;showPattern?:boolean;returnRoute?:Point[]}){
   if(squadron.route.length<2)return null
   const ingressLength=Math.min(squadron.routeIngress.length,squadron.route.length),ingress=escortRoute?squadron.route:squadron.route.slice(0,ingressLength),station=squadron.route.slice(Math.max(0,ingressLength-1)),hasStation=station.length>1
   const ghostOpacity=packageReview?.62:.18
   const hasReturn=Boolean(returnRoute&&returnRoute.length>1)
-  const recovery=!hasReturn&&Boolean(squadron.plannedRecoveryFieldId||recoveryLabel),routeColor=escortRoute?'#9ee6a8':recovery?'#9ee6a8':selected?'#7ceaf0':'#348c93'
+  const recovery=!hasReturn&&Boolean(squadron.plannedRecoveryFieldId||recoveryLabel),routeColor=escortRoute?'#9ee6a8':recovery?'#9ee6a8':selected?squadron.mission==='forward-patrol'?PATROL_ROUTE_COLOR:'#7ceaf0':'#348c93'
   const annotationPoint=station[Math.floor(station.length/2)]??squadron.route.at(-1)??[0,0]
   return <group>{ingress.length>1?<Line points={ingress.map(p=>to3(p,.065))} color={routeColor} opacity={selected||recovery||escortRoute?1:ghostOpacity} transparent lineWidth={selected||recovery||escortRoute?2.2:1} {...flightLineLayer}/>:null}{(showPattern||hasReturn)&&hasStation&&!recovery?<Line points={station.map(p=>to3(p,.07))} color={escortRoute?routeColor:selected?'#f1c65b':'#7a7250'} opacity={escortRoute?1:selected?.9:ghostOpacity} transparent lineWidth={selected||escortRoute?1.7:1} {...flightLineLayer}/>:null}{showPattern&&squadron.mission==='search-area'&&!recovery?<SearchAreaOverlay points={station.slice(1)} selected={selected||escortRoute} tintColor={escortRoute?routeColor:undefined}/>:null}{returnRoute&&hasReturn?<Line points={returnRoute.map(p=>to3(p,.075))} color="#d4b4ff" transparent opacity={.93} dashed dashSize={.26} gapSize={.16} lineWidth={2} {...flightLineLayer}/>:null}{escortRoute?<Billboard position={to3(annotationPoint,.88)} follow lockZ={false}><Text fontSize={.19} color={routeColor} anchorX="center" outlineWidth={.015} outlineColor="#10150f">MAX ESCORT ROUTE</Text></Billboard>:null}{selected&&!escortRoute?ingress.map((p,i)=><group key={i} position={to3(p,.08)}><mesh position={[0,.1,0]}><sphereGeometry args={[i===ingress.length-1?.15:.1,12,8]}/><meshBasicMaterial color={recovery?'#9ee6a8':friendly}/></mesh></group>):null}{recoveryLabel?<Billboard position={to3(returnRoute?.at(-1)??squadron.route.at(-1)??[0,0],.82)} follow lockZ={false}><Text fontSize={.18} color="#9ee6a8" anchorX="center" outlineWidth={.012} outlineColor="#102015">RTB · {recoveryLabel}</Text></Billboard>:null}</group>
 }
@@ -842,7 +819,7 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
     {inspectedEnemyDefense?<SurveyedCoverage asset={inspectedEnemyDefense}/>:null}
     {previewBattery?.kind==='radar'?<RadarCoverage asset={previewBattery} samGuidance={false} samPreview={false}/>:null}
     {previewBattery&&previewDefense?<BatteryCoverage asset={previewBattery} profile={previewDefense} preview/>:null}
-    {protectPreview?<group position={to3(protectPreview.center,.19)}><Ring radius={protectPreview.radius} color="#7ceaf0" opacity={.95}/><Ring radius={.12} color="#7ceaf0" opacity={.9}/></group>:null}
+    {protectPreview?<ProtectArea center={protectPreview.center} radius={protectPreview.radius}/>:null}
     {protectHintPoint&&(!usingTouch||!protectPreview||protectPreview.atLimit)?<Billboard position={to3(protectHintPoint,.82)} follow lockZ={false}><Text fontSize={.29} color="#bafff7" anchorX="center" anchorY="bottom" outlineWidth={.02} outlineColor="#142a28">{protectHint}</Text></Billboard>:null}
     {assignedStrike?<StrikeReleasePreview center={assignedStrike.position}/>:null}
     {assignedBombingTargets.map(({assignment,index,asset})=><StrikeReleasePreview key={`bomb-release-${assignment.targetId}`} center={asset.position} range={groundAttackProfile(selected).releaseRange} label={`BOMB RELEASE ${index+1} · ${groundAttackProfile(selected).releaseRange} UNITS`}/>)}
@@ -869,7 +846,7 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
       }]
     })}/>
 
-    {phase==='plan'&&(showMissionPreview||plannedFormationIds.includes(selected.id))&&selected.route.length>=2&&!selected.protectedTargetId&&!protectPreview?<ResponsibilityOverlay squadron={selected} protectedPosition={selected.protectedPoint} selected/>:phase==='execute'&&followId&&!followingDogfight?squadrons.filter(s=>s.id===followId).map(s=>{const protectedId=s.protectedTargetId;const protectedPosition=protectedId?friendlyProjections.get(protectedId)?.frame.position:s.protectedPoint;return <ResponsibilityOverlay key={`${s.id}-responsibility`} squadron={s} protectedPosition={protectedPosition} selected/>}):null}
+    {phase==='plan'&&(showMissionPreview||plannedFormationIds.includes(selected.id))&&selected.route.length>=2&&!selected.protectedTargetId&&!protectPreview?<FighterOrderOverlay squadron={selected} protectedPosition={selected.protectedPoint} showLabels={!armedProtectPoint}/>:phase==='execute'&&followId&&!followingDogfight?squadrons.filter(s=>s.id===followId).map(s=>{const protectedId=s.protectedTargetId;const protectedPosition=protectedId?friendlyProjections.get(protectedId)?.frame.position:s.protectedPoint;return <FighterOrderOverlay key={s.id} squadron={s} protectedPosition={protectedPosition}/>}):null}
     {phase==='plan'&&routePlanningEnabled?editableWaypoints.map(({position,routeIndex,label,release})=><RouteWaypoint key={`${selected.id}-waypoint-${routeIndex}`} position={position} index={label} release={release} returnLeg={editingReturn} protectHandle={routeIndex===protectIndex} selected={activeWaypoint===routeIndex} onSelect={()=>selectWaypoint(routeIndex)} onMove={point=>moveWaypoint(routeIndex,point)}/>):null}
     {phase==='plan'&&showMissionPreview&&selected.mission==='base-strike'&&selected.routeIngress.length>=2?<><group position={to3(selected.routeIngress[0],.18)}><Ring radius={.3} color="#7ceaf0" opacity={.9}/><Text position={[0,.35,0]} fontSize={.2} rotation={[-Math.PI/2,0,0]} color="#7ceaf0">TAKEOFF · FIXED</Text></group><Billboard position={to3([selected.routeIngress.at(-1)![0],selected.routeIngress.at(-1)![1]+.38],.19)} follow lockZ={false}><Text fontSize={.17} color="#edc16d" anchorX="center" outlineWidth={.012} outlineColor="#21190a">{editingReturn||lockedPlan?'STRIKE POINT':'STRIKE POINT · DRAG TO MOVE'}</Text></Billboard></>:null}
     {phase==='plan'&&(routePlanningEnabled||showMissionPreview)?<Route squadron={selected} selected packageReview={packageReview} showPattern={false} returnRoute={recoveryRoute} escortRoute={showMissionPreview&&escortPreview?.targetId===selected.id} recoveryLabel={showMissionPreview&&planningRecoveryFieldId?playerAssets.find(asset=>asset.id===planningRecoveryFieldId)?.name??'HOME BASE':undefined}/>:phase==='execute'&&followId&&!followingDogfight?squadrons.filter(s=>s.id===followId).map(s=>{
