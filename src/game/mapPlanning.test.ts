@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createMatch } from './data'
-import { approachWaypoints, mapProtectOrder, mapStrikeOrder, resetMapOrder } from './mapPlanning'
-import { fighterResponsibilityFor } from './missionResponsibility'
+import { flightRangeFor } from './flightRules'
+import { deriveRecoveryPlanningView } from './forwardBasing'
+import { approachWaypoints, mapProtectOrder, mapProtectRadii, mapStrikeOrder, protectRadiusForPointer, resetMapOrder } from './mapPlanning'
+import { DEFENSIVE_CAP_RESPONSIBILITY_RADIUS, fighterResponsibilityFor } from './missionResponsibility'
 import { normalizeMatch } from './persistence'
 import type { Point } from './types'
 
@@ -59,5 +61,36 @@ describe('map-first fighter orders', () => {
     expect(resized.protectRadius).toBe(2.5)
     expect(resized.plannedRecoveryFieldId).toBe('p-base')
     expect(resized.recoveryWaypoints).toEqual(recoveryWaypoints)
+  })
+
+  it('caps the ring at the largest affordable orbit with the plotted return', () => {
+    const { state, fighter, launch, point } = setup()
+    const center = point(13, 0)
+    const routeIngress = [launch, center]
+    const patrol = { ...fighter, routeIngress, route: routeIngress }
+    const withReturn = { ...patrol, recoveryWaypoints: [point(8, 5), point(0, 3)] }
+    const radii = mapProtectRadii(state, withReturn, center)
+    const radius = protectRadiusForPointer(radii, 10)!
+    expect(radius).toBe(radii.at(-1))
+    expect(radius).toBeLessThan(mapProtectRadii(state, patrol, center).at(-1)!)
+    expect(radius).toBeLessThan(DEFENSIVE_CAP_RESPONSIBILITY_RADIUS)
+
+    const viewAt = (size: number) => {
+      const order = mapProtectOrder(state, withReturn, center, size)!
+      const context = { ...state, squadrons: state.squadrons.map(item => item.id === order.id ? order : item) }
+      return deriveRecoveryPlanningView(context, order.id, order.route, flightRangeFor(order))
+    }
+    expect(viewAt(radius)?.valid).toBe(true)
+    expect(viewAt(radius + .01)?.valid).toBe(false)
+  })
+
+  it('keeps the entire circle inside the planning map and reports when no ring fits', () => {
+    const { state, fighter, approach } = setup()
+    const center = approach.at(-1)!
+    expect(mapProtectRadii(state, fighter, center).at(-1)).toBe(DEFENSIVE_CAP_RESPONSIBILITY_RADIUS)
+    state.world.presentationBounds = { ...state.world.presentationBounds, maxX: center[0] + 1.25 }
+    expect(protectRadiusForPointer(mapProtectRadii(state, fighter, center), 3)).toBe(1.25)
+    state.world.presentationBounds.maxX = center[0] + .5
+    expect(protectRadiusForPointer(mapProtectRadii(state, fighter, center), 3)).toBeUndefined()
   })
 })

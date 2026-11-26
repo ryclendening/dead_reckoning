@@ -1,7 +1,8 @@
-import { formationField, isOperationalAirfield, transitDestination } from './forwardBasing'
-import { clampProtectRadius } from './missionResponsibility'
+import { flightRangeFor } from './flightRules'
+import { deriveRecoveryPlanningView, formationField, isOperationalAirfield, transitDestination } from './forwardBasing'
+import { clampProtectRadius, DEFENSIVE_CAP_RESPONSIBILITY_RADIUS, MIN_PROTECT_RADIUS } from './missionResponsibility'
 import { buildGroundStrikeRoute, protectOrbit, validateGroundStrikeOrder } from './routeTemplates'
-import type { Asset, MatchState, Point, Squadron } from './types'
+import type { Asset, MatchState, Point, Squadron, TerrainMap } from './types'
 
 const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -47,4 +48,33 @@ export function mapProtectOrder(state: MatchState, squadron: Squadron, center: P
     plannedRecoveryFieldId: squadron.plannedRecoveryFieldId, recoveryWaypoints: squadron.recoveryWaypoints,
     routeIngress, route: protectOrbit(routeIngress, protectRadius),
   }
+}
+
+/** Prevalidate the drawable sizes so pointer motion needs no route or fuel calculation. */
+export function mapProtectRadii(state: MatchState, squadron: Squadron, center: Point, terrain?: TerrainMap): number[] {
+  const order = mapProtectOrder(state, squadron, center, MIN_PROTECT_RADIUS)
+  if (!order) return []
+
+  const [x, z] = center
+  const { minX, maxX, minZ, maxZ } = state.world.presentationBounds
+  if (order.routeIngress.some(([x, z]) => x < minX || x > maxX || z < minZ || z > maxZ)) return []
+  const radiusLimit = Math.min(DEFENSIVE_CAP_RESPONSIBILITY_RADIUS, x - minX, maxX - x, z - minZ, maxZ - z)
+  const context = { ...state, terrain, squadrons: state.squadrons.map(item => item.id === order.id ? order : item) }
+  const maxDistance = flightRangeFor(order)
+  const radii: number[] = []
+  // Mountain sampling can change as the orbit moves, so check each drawable
+  // size instead of assuming every smaller orbit has a lower fuel cost.
+  for (let hundredths = MIN_PROTECT_RADIUS * 100; hundredths <= radiusLimit * 100; hundredths++) {
+    const radius = hundredths / 100
+    const route = protectOrbit(order.routeIngress, radius)
+    if (deriveRecoveryPlanningView(context, order.id, route, maxDistance)?.valid) radii.push(radius)
+  }
+  return radii
+}
+
+export function protectRadiusForPointer(radii: readonly number[], requested: number): number | undefined {
+  for (let index = radii.length - 1; index >= 0; index--) {
+    if (radii[index] <= requested) return radii[index]
+  }
+  return radii[0]
 }

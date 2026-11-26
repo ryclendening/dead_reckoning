@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import { Plane, Raycaster, Vector2, Vector3 } from 'three'
-import { clampProtectRadius } from '../game/missionResponsibility'
+import { protectRadiusForPointer } from '../game/mapPlanning'
 import type { Point } from '../game/types'
 
 export const WAYPOINT_HEIGHT = .18
@@ -9,7 +9,7 @@ export const WAYPOINT_HIT_RADIUS = .58
 const DRAG_SLOP = 8
 const waypointPlane = new Plane(new Vector3(0, 1, 0), -WAYPOINT_HEIGHT)
 
-type ProtectDraft = { center: Point; radius: number }
+type ProtectDraft = { center: Point; radius: number; atLimit: boolean }
 type ProtectGesture = {
   id: number
   x: number
@@ -27,6 +27,7 @@ function radiusAt(center: Point, edge: Point) {
 export function useProtectGesture(
   waypoint: Point | undefined,
   armed: boolean,
+  radii: readonly number[] | undefined,
   onConfirm: ((center: Point, radius: number) => boolean) | undefined,
   onToggle: () => void,
   onDeselect: () => void,
@@ -37,6 +38,13 @@ export function useProtectGesture(
   const [usingTouch, setUsingTouch] = useState(false)
   const currentWaypoint = useEffectEvent(() => onConfirm ? waypoint : undefined)
   const isArmed = useEffectEvent(() => armed)
+  const fitRing = useEffectEvent((center: Point, edge: Point): ProtectDraft | undefined => {
+    if (!radii?.length) return
+    const requested = radiusAt(center, edge)
+    const radius = protectRadiusForPointer(radii, requested)
+    if (radius === undefined) return
+    return { center, radius, atLimit: radius === radii.at(-1) }
+  })
   const confirm = useEffectEvent((center: Point, radius: number) => onConfirm?.(center, radius))
   const toggle = useEffectEvent(() => onToggle())
   const deselect = useEffectEvent(() => onDeselect())
@@ -105,7 +113,8 @@ export function useProtectGesture(
         return
       }
       const edge = position(event.clientX, event.clientY)
-      if (edge) setPreview({ center, radius: clampProtectRadius(radiusAt(center, edge)) })
+      const ring = edge && fitRing(center, edge)
+      setPreview(previous => previous?.center === ring?.center && previous?.radius === ring?.radius ? previous : ring)
     }
 
     function up(event: PointerEvent) {
@@ -121,7 +130,10 @@ export function useProtectGesture(
       suppressClickUntil = performance.now() + 400
       if (!edge || center !== currentWaypoint()) return
       if (touch ? !moved : fromCenter) toggle()
-      else if (confirm(center, radiusAt(center, edge))) deselect()
+      else {
+        const ring = fitRing(center, edge)
+        if (ring && confirm(center, ring.radius)) deselect()
+      }
     }
 
     function cancelPointer(event: PointerEvent) {
