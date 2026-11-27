@@ -76,6 +76,9 @@ export interface Asset {
   intel: IntelLevel; confidence: number; health: number; maxHealth: number; hidden: boolean; struck: boolean
   name?: string; operational?: boolean; capacity?: number; basedFormationIds?: string[]; upgrades?: UpgradeId[]
   defenseSurvey?: DefenseSurvey
+  /** For mobile enemy sites, the confirmed report can differ from the simulation position. */
+  lastObservedPosition?: Point
+  observedRound?: number
 }
 /** String IDs are catalog-backed so new upgrade entries do not require widening this union. */
 export type UpgradeId = string
@@ -215,7 +218,7 @@ export interface InterceptPlan {
 export interface SimulationCommand {id:string;unitId:string;type:'rtb';issuedAtTick:number}
 export interface ThreatAlert {id:string;unitId:string;time:number;kind:'fighter-contact'|'sam-launch'|'aaa-launch';sourceId:string}
 export interface IntelReport {
-  kind?: 'defense-upgrade'
+  kind?: 'defense-upgrade' | 'site-relocated'
   id: string; observerId: string; assetId: string; confidence: number; recovered: boolean; detail: string
 }
 export interface OperationalFinding {
@@ -261,7 +264,11 @@ export interface RoundResult {
   simulationCommands?: SimulationCommand[]
   threatAlerts?: ThreatAlert[]
 }
+export interface AaaMove { assetId: string; position: Point }
+
 export interface MatchState {
+  /** The battery remains at its original position until the round starts. */
+  aaaMove?: AaaMove
   cpu?: CpuState
   onlineOutcome?: import('./campaign').CampaignOutcome
   round: number; phase: Phase; logistics: number; command: number; replacements: number; selectedId: string

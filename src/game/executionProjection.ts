@@ -1,4 +1,5 @@
 import type { Asset, ContactInterval, RoundResult, UnitFrame, UnitTrack } from './types'
+import { enemyAssetAtReport, sameSitePosition } from './defenseIntel'
 import { headingAngle, shortestAngleLerp } from './heading'
 
 export type ContactLevel = 'radar' | 'visual'
@@ -235,6 +236,18 @@ export function projectGroundAssetAt(asset:Asset,result:RoundResult|undefined,se
   return damage>0?{...asset,health:Math.max(0,asset.health-damage),struck:true}:asset
 }
 
+export function projectEnemyGroundSite(asset: Asset, result: RoundResult | undefined, seconds: number, observed: boolean): Asset | undefined {
+  if (!observed && (asset.hidden || asset.intel === 'unknown')) return undefined
+  const site = observed ? asset : enemyAssetAtReport(asset)
+  const projected = projectGroundAssetAt(site, result, seconds)
+  if (!observed) return projected
+  if (asset.intel === 'unknown') return { ...projected, intel: 'probable', confidence: 70, hidden: false }
+  if (asset.lastObservedPosition && !sameSitePosition(asset.position,asset.lastObservedPosition)) {
+    return { ...projected, defenseSurvey: projected.defenseSurvey && { ...projected.defenseSurvey, range: undefined } }
+  }
+  return projected
+}
+
 /** PvP replays start with each seat's own sites and previously confirmed intelligence. */
 export function projectOnlineGroundReplay(result:RoundResult, seconds:number): {playerAssets:Asset[];enemyAssets:Asset[]} | undefined {
   const replay=result.groundReplay
@@ -248,13 +261,18 @@ export function projectOnlineGroundReplay(result:RoundResult, seconds:number): {
   const enemy=new Map(replay.knownEnemyAtStart.map(asset=>[asset.id,asset]))
   const latest=new Map<string,typeof replay.enemySightings[number]>()
   for(const sighting of replay.enemySightings){
-    if(sighting.start>seconds+.000001 || (!enemy.has(sighting.asset.id)&&sighting.end+result.tickSeconds<=seconds))continue
+    const priorReport=enemy.get(sighting.asset.id)
+    const canPersist=priorReport&&(sighting.asset.kind!=='aaa'||sameSitePosition(priorReport.position,sighting.asset.position))
+    if(sighting.start>seconds+.000001 || (!canPersist&&sighting.end+result.tickSeconds<=seconds))continue
     const prior=latest.get(sighting.asset.id)
     if(!prior||prior.start<=sighting.start)latest.set(sighting.asset.id,sighting)
   }
   for(const asset of enemy.values()){
     const sighting=latest.get(asset.id)
-    enemy.set(asset.id,sighting?applyHits({...sighting.asset,intel:asset.intel,confidence:asset.confidence,defenseSurvey:asset.defenseSurvey,upgrades:asset.defenseSurvey?.upgrades},sighting.start):applyHits(asset))
+    const survey=asset.defenseSurvey
+    const defenseSurvey=sighting&&survey&&asset.kind==='aaa'&&!sameSitePosition(asset.position,sighting.asset.position)
+      ? {...survey,range:undefined}:survey
+    enemy.set(asset.id,sighting?applyHits({...sighting.asset,intel:asset.intel,confidence:asset.confidence,defenseSurvey,upgrades:survey?.upgrades,observedRound:asset.observedRound},sighting.start):applyHits(asset))
     latest.delete(asset.id)
   }
   for(const {asset,start} of latest.values())enemy.set(asset.id,applyHits(asset,start))

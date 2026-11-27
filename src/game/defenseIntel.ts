@@ -1,4 +1,4 @@
-import type { Asset, DefenseSurvey } from './types'
+import type { Asset, DefenseSurvey, Point } from './types'
 import { effectiveDefenseProfile, isOperationalSite, radarRange } from './equipmentRules'
 import { isKnownUpgradeId } from './upgrades'
 
@@ -21,6 +21,12 @@ export function surveyDefense(asset: Asset, sites: readonly Asset[], round: numb
 
 export function foundNewDefenseUpgrade(previous: DefenseSurvey | undefined, survey: DefenseSurvey | undefined) {
   return survey?.upgrades.some(upgrade => !previous?.upgrades.includes(upgrade)) ?? false
+}
+
+export const sameSitePosition = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= .001
+
+export function enemyAssetAtReport(asset: Asset): Asset {
+  return asset.lastObservedPosition ? { ...asset, position: asset.lastObservedPosition } : asset
 }
 
 /** Enemy configuration comes from the report, never the live owner's loadout. */

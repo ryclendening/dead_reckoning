@@ -1,6 +1,6 @@
 import type { Asset, MatchState, MissionId, Point, Role, Squadron, TerrainMap } from './types'
 import { flightRangeFor } from './flightRules'
-import { BASE_STRIKE_RANGE, selectedStrikeTarget } from './campaign'
+import { BASE_STRIKE_RANGE, groundStrikeTargets, selectedStrikeTarget } from './campaign'
 import { formationField, recoveryPath, routeDistanceForBasing } from './forwardBasing'
 import { terrainKnownWithin } from './terrain'
 import { friendlyTerritoryForAssets } from './territory'
@@ -82,8 +82,9 @@ export function validateBomberOrder(squadron:Squadron,launch:Asset|undefined,tar
   return undefined
 }
 export function validateBomberOrderForPlayer(state:MatchState,squadron:Squadron):string|undefined {
+  if(squadron.mission!=='bomb')return undefined
   const terrain=terrainKnownWithin(state.world.terrain,state.mappedAreas,2.65,friendlyTerritoryForAssets(state.world.friendlyTerritory,state.playerAssets))
-  return validateBomberOrder(squadron,formationField(state.playerAssets,squadron.id),state.enemyAssets,state.playerAssets.find(asset=>asset.id===squadron.plannedRecoveryFieldId&&(asset.kind==='base'||asset.kind==='fob')),terrain)
+  return validateBomberOrder(squadron,formationField(state.playerAssets,squadron.id),groundStrikeTargets(state),state.playerAssets.find(asset=>asset.id===squadron.plannedRecoveryFieldId&&(asset.kind==='base'||asset.kind==='fob')),terrain)
 }
 
 const distance=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1])

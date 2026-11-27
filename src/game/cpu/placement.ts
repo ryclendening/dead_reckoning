@@ -1,3 +1,4 @@
+import { canMoveAaa, legalAaaDestinations } from '../aaaRelocation'
 import { effectiveDefenseProfile, type DefenseSite } from '../equipmentRules'
 import { FLIGHT_SPEED, flightRangeFor } from '../flightRules'
 import { BASE_STRIKE_RANGE } from '../campaign'
@@ -5,7 +6,7 @@ import { axialToPoint } from '../hex'
 import { validateAssetPlacement } from '../sideEconomy'
 import { formationField, isOperationalAirfield } from '../forwardBasing'
 import { RECON_GROUND_OBSERVATION_RANGE } from '../siteObservation'
-import type { ConstructibleAssetKind, Point } from '../types'
+import type { AaaMove, ConstructibleAssetKind, Point } from '../types'
 import type { CpuPlanningView } from './planningView'
 import { distance, cpuRouteRisk, defenseDamageBy } from './routes'
 
@@ -107,6 +108,34 @@ export function legalPlacements(view: CpuPlanningView, kind: ConstructibleAssetK
   }
   return [...candidates.values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1])
 }
+export function planAaaMove(view: CpuPlanningView): AaaMove | undefined {
+  const traffic = view.cpu.traffic.filter(contact => contact.observedRound === view.round - 1 && distance(contact.position, view.home) < 14)
+  const reconTracks = new Set(traffic.filter(contact => contact.role === 'recon').map(contact => contact.trackId).filter(Boolean))
+  const bearings = new Set(traffic.filter(contact => contact.role !== 'recon' && !reconTracks.has(contact.trackId))
+    .map(contact => contact.bearing ?? Math.atan2(contact.position[1] - view.home[1], contact.position[0] - view.home[0])))
+  if (!bearings.size) return
+  // Compare an observed approach and its flanks for a close pass to the home airfield.
+  const routes = [...bearings].flatMap(bearing => [-.2, 0, .2].map(spread => radialRoute(view.home, bearing + spread, [11, 2])))
+  const end = 9 / FLIGHT_SPEED.bomber
+  const score = (site: DefenseSite) => {
+    const profile = effectiveDefenseProfile(site, view.assets)
+    return profile ? routes.reduce((sum, route) => sum + defenseDamageBy(route, FLIGHT_SPEED.bomber, 'aaa', end, profile), 0) / routes.length : 0
+  }
+  let best: AaaMove | undefined
+  let bestGain = 2
+  for (const battery of view.assets.filter(asset => canMoveAaa(asset, view.context.phase, view.round))) {
+    const baseline = score(battery)
+    for (const position of legalAaaDestinations(view.context, battery.id)) {
+      const gain = score({ ...battery, position }) - baseline
+      if (gain > bestGain) {
+        best = { assetId: battery.id, position }
+        bestGain = gain
+      }
+    }
+  }
+  return best
+}
+
 /** Improvement to a named next sortie, after one real Transit round. */
 export function forwardValue(view: CpuPlanningView, point: Point): { gain: number; target: Point; name: string } | undefined {
   if(view.round>=5)return undefined // Adapt r4 -> transit r5 -> operation r6 is last useful build.

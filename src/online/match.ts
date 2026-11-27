@@ -1,3 +1,5 @@
+import { aaaDestinationValidator } from '../game/aaaRelocation'
+import { sidePlanningContext } from '../game/sideContext'
 import { validProtectRadius } from '../game/missionResponsibility'
 import { campaignEnemyStart, ONLINE_SPACED_START_REGION, ONLINE_START_SEPARATION } from '../game/campaignLayout'
 import { placeInitialAsset, validateInitialPlacement } from '../game/campaignPlacement'
@@ -219,11 +221,20 @@ export function applyOnlineAction(game: OnlineMatch, index: SeatIndex, action: O
         game.seats[other(index)].revision++
       }
       return
-    case 'lock-plan':
+    case 'lock-plan': {
       if (match.phase !== 'plan') break
-      seat.match = lockOrders(match, action.orders)
+      if (action.aaaMove) {
+        const opponent = game.seats[other(index)].match
+        const context = { ...sidePlanningContext(match,'player'),
+          opposingTerritory: friendlyTerritoryForAssets(opponent.world.friendlyTerritory,opponent.playerAssets) }
+        if (aaaDestinationValidator(context,action.aaaMove.assetId)(action.aaaMove.position)) {
+          throw new OnlineError('That AAA relocation is unavailable. Choose a different hex or undo the move.')
+        }
+      }
+      seat.match = { ...lockOrders(match, action.orders), aaaMove: action.aaaMove }
       seat.locked = true
       return
+    }
     case 'debrief':
       if (match.phase !== 'debrief') break
       seat.match = openAdaptPhase(match)

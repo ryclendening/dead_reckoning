@@ -26,6 +26,7 @@ interface AssetInspectorProps {
   enemy?: boolean
   onClose: () => void
   onUpgrades?: () => void
+  aaaMove?: { placing: boolean; staged: boolean; hasDestinations: boolean; onAction: () => void }
 }
 
 function siteReadout({ asset, sites = [], phase, result, seconds, enemy }: AssetInspectorProps): string {
@@ -70,10 +71,14 @@ function siteReadout({ asset, sites = [], phase, result, seconds, enemy }: Asset
 }
 
 export function AssetInspector(props: AssetInspectorProps) {
-  const { asset, enemy, onClose, onUpgrades } = props
+  const { asset, enemy, onClose, onUpgrades, aaaMove } = props
   const data = assetCardData(asset, enemy)
   if (!data) return null
-  const summary = siteReadout(props)
+  const locationDate = enemy && asset.kind==='aaa' && asset.intel==='confirmed'
+    ? asset.observedRound ? `Last confirmed R${asset.observedRound}` : 'Last known position' : undefined
+  const summary = aaaMove?.placing ? aaaMove.hasDestinations ? 'Choose a highlighted hex' : 'No legal hex within 2 units'
+    : aaaMove?.staged ? 'Relocation queued'
+    : siteReadout(props)
   return <aside className="site-readout" data-enemy={Boolean(enemy)} aria-label="Selected ground site">
     <div className="site-readout-body">
       <div className="site-readout-heading">
@@ -82,7 +87,11 @@ export function AssetInspector(props: AssetInspectorProps) {
       </div>
       <progress className="site-health" value={data.health} max={data.maxHealth} aria-label="Site health"/>
       <small title={summary}>{summary}</small>
+      {locationDate ? <small>{locationDate}</small> : null}
     </div>
+    {aaaMove ? <button type="button" className="site-upgrade-action" onClick={aaaMove.onAction}>
+      {aaaMove.placing ? 'Cancel' : aaaMove.staged ? 'Undo move' : 'Move AAA'}
+    </button> : null}
     {onUpgrades ? <button type="button" className="site-upgrade-action" onClick={onUpgrades}>Upgrades</button> : null}
     <button type="button" className="site-readout-dismiss" onClick={onClose} aria-label="Close ground site"><X aria-hidden="true"/></button>
   </aside>

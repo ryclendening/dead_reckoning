@@ -9,7 +9,7 @@ import { flightRangeFor } from '../game/flightRules'
 import { CAMPAIGN_ROUND_LIMIT } from '../game/campaign'
 import { FORMATION_PRICES, LOGISTICS_EFFECTS } from '../game/economyRules'
 import { OPENING_LOGISTICS } from '../game/openingForces'
-import { axialToPoint } from '../game/hex'
+import { axialToPoint, snapToHex } from '../game/hex'
 import type { Point } from '../game/types'
 
 function fixture() {
@@ -190,6 +190,59 @@ describe('invite-only online campaign API', () => {
     const guest = await fetchEntry(request('join', { token: guestToken, invite: legacyInvite.toUpperCase() }))
     expect(guest.session.matchId).toBe(game.id)
     expect(guest.view.joined).toBe(true)
+  })
+
+  it('locks one private AAA move and applies it once when both ground-only packages lock', async () => {
+    const { request, store } = fixture()
+    const host = await fetchEntry(request('matches', { token: hostToken }))
+    await fetchEntry(request('join', { token: guestToken, invite: host.invite }))
+    const game = (await store.get(host.session.matchId))!
+    const [owner, opponent] = game.seats
+    const [x, z] = owner.match.world.friendlyTerritory.center
+    const hex = (q: number, r: number) => {
+      const [dx, dz] = axialToPoint(q, r)
+      return snapToHex([x + dx, z + dz])
+    }
+    const original = hex(0, 2), position = hex(1, 1)
+    for (const seat of game.seats) {
+      seat.match.phase = 'plan'
+      seat.match.round = 2
+      seat.match.setup = undefined
+      seat.match.playerAssets = seat.match.playerAssets.filter(asset => asset.kind === 'base' || asset.kind === 'aaa')
+      seat.match.world.terrain = undefined
+    }
+    owner.match.playerAssets.find(asset => asset.kind === 'base')!.position = hex(0, 0)
+    const battery = owner.match.playerAssets.find(asset => asset.kind === 'aaa')!
+    Object.assign(battery, { position: original, health: 62, upgrades: ['aaa-range'] })
+    opponent.match.enemyAssets = [{ ...battery, id: 'opponent:p-aaa', observedRound: 1 }]
+    expect(await store.replace(game, game.version)).toBe(true)
+
+    const endpoint = 'matches/' + game.id
+    const send = (id: number, revision: number, action: unknown, token: string) =>
+      request(endpoint + '/commands', { id: id.toString().padStart(16, '0'), revision, action }, token)
+    const action = { type: 'lock-plan', orders: [], aaaMove: { assetId: battery.id, position } }
+    expect((await send(1, owner.revision, { ...action, aaaMove: [action.aaaMove, action.aaaMove] }, hostToken)).status).toBe(400)
+    expect((await send(2, owner.revision, { ...action, aaaMove: { assetId: 'p-base', position } }, hostToken)).status).toBe(400)
+
+    const locked = await fetchEntry(send(3, owner.revision, action, hostToken))
+    expect(locked.view.locked).toBe(true)
+    expect(locked.view.match.aaaMove).toEqual(action.aaaMove)
+    expect(locked.view.match.playerAssets.find(asset => asset.id === battery.id)?.position).toEqual(original)
+    const otherView = await fetchEntry(request(endpoint, undefined, guestToken))
+    expect(otherView.view.match.aaaMove).toBeUndefined()
+    expect(otherView.view.match.enemyAssets[0].position).toEqual(original)
+    await fetchEntry(send(4, otherView.view.revision, { type: 'lock-plan', orders: [] }, guestToken))
+    await fetchEntry(send(3, owner.revision, action, hostToken))
+    const settled = await fetchEntry(request(endpoint, undefined, hostToken))
+    expect(settled.view.match.aaaMove).toBeUndefined()
+    expect(settled.view.match.phase).toBe('debrief')
+    expect(settled.view.match.playerAssets.find(asset => asset.id === battery.id)).toMatchObject({
+      position, health: 62, upgrades: ['aaa-range'],
+    })
+    expect(settled.view.match.logistics).toBe(owner.match.logistics + LOGISTICS_EFFECTS.baseIncome)
+    const opponentSettled = await fetchEntry(request(endpoint, undefined, guestToken))
+    expect(opponentSettled.view.match.enemyAssets[0].position).toEqual(original)
+    expect(opponentSettled.view.match.lastResult?.groundReplay?.enemySightings).toEqual([])
   })
 
   it('plays a full ten-round campaign with private orders, concurrent locks and retry-safe settlement', async () => {

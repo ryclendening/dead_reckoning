@@ -31,11 +31,11 @@ export function debriefMapEvents(result: RoundResult): DebriefMapEvent[] {
     if (sequence.kind === 'strike') {
       for (const exchange of sequence.exchanges) {
         const target = [...result.playerAssets, ...result.assets].find(asset => asset.id === exchange.defenderId)
-        if (!target || (!friendlyIds.has(exchange.attackerId) && !result.playerAssets.some(asset => asset.id === target.id))) continue
+        if (!target || (!friendlyIds.has(exchange.attackerId) && (!exchange.hit || !result.playerAssets.some(asset => asset.id === target.id)))) continue
         const bomb=exchange.weapon==='bomb'
         events.push({ id: exchange.id, kind: 'strike', time: exchange.time, position: exchange.position,
-          title: exchange.targetStrength <= 0 ? 'SITE DESTROYED' : bomb ? 'BOMB IMPACT' : 'GROUND STRIKE',
-          detail: `${target.name ?? target.kind.toUpperCase()} · ${exchange.damage}${bomb?' BOMB':''} DAMAGE`, side: friendlyIds.has(exchange.attackerId) ? 'hostile' : 'friendly' })
+          title: !exchange.hit ? 'GROUND STRIKE MISSED' : exchange.targetStrength <= 0 ? 'SITE DESTROYED' : bomb ? 'BOMB IMPACT' : 'GROUND STRIKE',
+          detail: exchange.hit ? `${target.name ?? target.kind.toUpperCase()} · ${exchange.damage}${bomb?' BOMB':''} DAMAGE` : 'No target at the reported coordinates.', side: friendlyIds.has(exchange.attackerId) ? 'hostile' : 'friendly' })
       }
       continue
     }
@@ -80,14 +80,14 @@ export function debriefMapEvents(result: RoundResult): DebriefMapEvent[] {
   }
   const reported = new Set<string>()
   for (const report of result.intelReports) {
-    const key = report.kind === 'defense-upgrade' ? `survey-${report.assetId}` : `intel-${report.assetId}`
+    const key = report.kind ? `${report.kind === 'defense-upgrade' ? 'survey' : 'relocated'}-${report.assetId}` : `intel-${report.assetId}`
     if (!report.recovered || reported.has(key)) continue
     const asset = result.assets.find(candidate => candidate.id === report.assetId)
     if (!asset) continue
     reported.add(key)
     const recovery = unitTrackFor(result, report.observerId)?.frames.find(frame => frame.mode === 'recovered')
     events.push({ id: key, kind: 'intel', time: recovery?.time ?? result.duration,
-      position: asset.position, title: report.kind === 'defense-upgrade' ? 'DEFENSE UPGRADE SURVEYED' : 'INTEL RECOVERED', detail: `${asset.kind.toUpperCase()} · ${asset.name ?? 'FIXED SITE'}`, side: 'neutral' })
+      position: asset.position, title: report.kind === 'defense-upgrade' ? 'DEFENSE UPGRADE SURVEYED' : report.kind === 'site-relocated' ? 'AAA LOCATION UPDATED' : 'INTEL RECOVERED', detail: `${asset.kind.toUpperCase()} · ${asset.name ?? 'FIXED SITE'}`, side: 'neutral' })
   }
   return events.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id))
 }

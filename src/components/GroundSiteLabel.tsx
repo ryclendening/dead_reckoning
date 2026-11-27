@@ -1,3 +1,4 @@
+import { AaaSlide } from './AaaSlide'
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { Crosshair, Flag, Plane, Radar, Shield, Target } from 'lucide-react'
@@ -20,6 +21,7 @@ interface SiteLabel {
   assigned: boolean
   action?: string
   belowBadge: boolean
+  slide?: boolean
   onSelect: () => void
 }
 
@@ -113,7 +115,7 @@ export function GroundSiteLabels({ sites }: { sites: SiteLabel[] }) {
     compact={layout.compact} offset={layout.offsets.get(site.asset.id) ?? CENTER}/>)}</>
 }
 
-function GroundSiteLabel({ asset, data, color, selected, assigned, action, belowBadge, onSelect, compact, offset }: SiteLabel & { compact: boolean; offset: Offset }) {
+function GroundSiteLabel({ asset, data, color, selected, assigned, action, belowBadge, onSelect, compact, offset, slide }: SiteLabel & { compact: boolean; offset: Offset }) {
   const [x, y] = offset
   const labelY = belowAircraftBadge({ asset, belowBadge }) ? 16 : -7
   const Icon = siteIcons[asset.kind]
@@ -121,7 +123,8 @@ function GroundSiteLabel({ asset, data, color, selected, assigned, action, below
   const fraction = Math.max(0, Math.min(1, data.health / Math.max(1, data.maxHealth)))
   const label = asset.name ?? siteNames[asset.kind]
   const description = `${data.title}, ${health} of ${data.maxHealth} HP${action ? `, ${action}` : ''}`
-  return <Html center position={labelAnchor({ asset, belowBadge })}
+  const anchor = labelAnchor({ asset, belowBadge })
+  const marker = <Html center position={slide ? [0, anchor[1], 0] : anchor}
     zIndexRange={selected ? [6, 6] : [5, 5]} style={{ pointerEvents: 'none' }}>
     <div className="ground-site-marker" style={{ transform: `translate(${x}px, ${labelY + y}px)` }}>
       {x || y ? <span className="ground-site-leader" aria-hidden="true" style={{
@@ -145,4 +148,5 @@ function GroundSiteLabel({ asset, data, color, selected, assigned, action, below
       </button>
     </div>
   </Html>
+  return slide ? <AaaSlide position={asset.position}>{marker}</AaaSlide> : marker
 }

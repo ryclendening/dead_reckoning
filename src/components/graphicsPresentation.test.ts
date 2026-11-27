@@ -34,7 +34,7 @@ describe('frame-rate graphics math',()=>{
     expect(Math.abs(sampledBank(frames,1.5))).toBeLessThanOrEqual(.18)
   })
 
-  it('gives ground launches and strike launches opposite altitude profiles with misses offset',()=>{
+  it('aims ground strikes at reported coordinates and offsets air-defense and air combat misses',()=>{
     const sam=effect('sam'),strike=effect('air-to-ground-missile'),bomb=effect('bomb')
     expect(weaponPath(sam,0).height).toBeCloseTo(.12)
     expect(weaponPath(sam,1).height).toBeCloseTo(.76)
@@ -45,7 +45,8 @@ describe('frame-rate graphics math',()=>{
     expect(weaponPath(sam,1,[1,9]).position).toEqual([1,9])
     for(const kind of ['gun','air-to-air-missile','air-to-ground-missile','bomb','sam','aaa'] as const){
       const miss=weaponPath(effect(kind,false),1)
-      expect(miss.position).not.toEqual([0,10])
+      if(kind==='air-to-ground-missile'||kind==='bomb')expect(miss.position).toEqual([0,10])
+      else expect(miss.position).not.toEqual([0,10])
       expect(weaponPath(effect(kind,true),1).position).toEqual([0,10])
     }
     for(const kind of ['gun','air-to-air-missile','air-to-ground-missile','bomb','sam','aaa'] as const){

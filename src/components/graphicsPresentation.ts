@@ -62,7 +62,7 @@ export function combatWindow(track:UnitFrame[],time:number){
 export function weaponPath(effect:WeaponEffect,local:number,target:Point=effect.to){
   const dx=target[0]-effect.from[0],dz=target[1]-effect.from[1],length=Math.hypot(dx,dz)||1
   const isAir=effect.kind==='air-to-air-missile'||effect.kind==='gun'
-  const endpoint:Point=effect.hit?target:[target[0]-dz/length*.48,target[1]+dx/length*.48]
+  const endpoint:Point=effect.hit||effect.kind==='bomb'||effect.kind==='air-to-ground-missile'?target:[target[0]-dz/length*.48,target[1]+dx/length*.48]
   const position=lerpPoint(effect.from,endpoint,clamp01(local))
   if(effect.kind==='bomb'){
     const t=clamp01(local)

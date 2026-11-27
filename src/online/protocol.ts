@@ -1,4 +1,4 @@
-import type { EconomyActionId, EconomyTarget, MatchState, Point, Squadron } from '../game/types'
+import type { AaaMove, EconomyActionId, EconomyTarget, MatchState, Point, Squadron } from '../game/types'
 
 export type OnlineOrder = Pick<Squadron, 'id' | 'mission' | 'route' | 'routeIngress' | 'strikeTargetId' |
   'reconPosture' | 'protectedPoint' | 'protectedTargetId' | 'protectRadius' | 'plannedRecoveryFieldId' | 'recoveryWaypoints' | 'bombingTargets'>
@@ -6,7 +6,7 @@ export type OnlineOrder = Pick<Squadron, 'id' | 'mission' | 'route' | 'routeIngr
 export type OnlineAction =
   | { type: 'place'; assetId: string; position: Point }
   | { type: 'lock-deploy' }
-  | { type: 'lock-plan'; orders: OnlineOrder[] }
+  | { type: 'lock-plan'; orders: OnlineOrder[]; aaaMove?: AaaMove }
   | { type: 'debrief' }
   | { type: 'purchase'; actionId: EconomyActionId; target: EconomyTarget; placement?: Point; upgradeId?: string }
   | { type: 'next-round' }

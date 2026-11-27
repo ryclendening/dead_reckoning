@@ -1,3 +1,4 @@
+import { validateAaaMove } from './aaaRelocation'
 import { validProtectRadius } from './missionResponsibility'
 import { createCampaignDraft, createMatch } from './data'
 import { SETUP_FORMATION_IDS, SETUP_REQUIRED_ASSET_IDS } from './campaignSetup'
@@ -113,6 +114,8 @@ function validAsset(value: unknown): value is Asset {
   if (value.basedFormationIds !== undefined && !strings(value.basedFormationIds)) return false
   if (!validUpgrades(value.upgrades)) return false
   if (value.defenseSurvey !== undefined && !validDefenseSurvey(value.defenseSurvey)) return false
+  if (value.lastObservedPosition !== undefined && !point(value.lastObservedPosition)) return false
+  if (value.observedRound !== undefined && (!finite(value.observedRound) || !Number.isInteger(value.observedRound) || value.observedRound < 1)) return false
   if (value.name !== undefined && typeof value.name !== 'string') return false
   return true
 }
@@ -314,5 +317,9 @@ export function normalizeMatch(input: unknown): MatchState {
     setup: normalizedSetup,
     lastResult: input.phase === 'execute' ? undefined : input.lastResult as RoundResult | undefined,
   } as MatchState
+  const move = input.aaaMove
+  normalized.aaaMove = record(move) && text(move.assetId) && point(move.position)
+    && !validateAaaMove(normalized, { assetId: move.assetId, position: move.position })
+    ? { assetId: move.assetId, position: move.position } : undefined
   return prepareCpuRound(normalized)
 }

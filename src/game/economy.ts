@@ -28,7 +28,7 @@ type IncomeResult = Pick<RoundResult, 'enemyLosses' | 'intelReports'> & Partial<
 
 export function deriveLogisticsIncome(state: MatchState, result: IncomeResult): LogisticsIncome {
   const base = modifiedStat(baseAsset(state), 'economy.baseIncome', LOGISTICS_EFFECTS.baseIncome)
-  const intel = result.intelReports.filter(report => report.recovered && report.kind !== 'defense-upgrade').length * LOGISTICS_EFFECTS.intelRecovery
+  const intel = result.intelReports.filter(report => report.recovered && report.kind === undefined).length * LOGISTICS_EFFECTS.intelRecovery
   const enemyAircraft = result.enemyLosses * LOGISTICS_EFFECTS.confirmedEnemyAircraft
   const objectives = isCampaign(state) ? objectiveRewards(state.economy.completedObjectives,
     new Set(state.squadrons.map(formation => formation.id)), result.assets ?? [], result.combatSequences ?? [],
@@ -78,7 +78,7 @@ const nextRoundState = (state: MatchState): MatchState => {
     const origin = [...field.position] as [number, number]
     return { ...squadron, recoveryWaypoints: undefined, plannedRecoveryFieldId: undefined, sortieOrdered: undefined, status: trapped ? 'trapped' as const : 'rtb' as const, route: [origin], routeIngress: [origin] }
   })
-  return { ...state, playerAssets, squadrons, round: state.round + 1, phase: 'plan', lastResult: undefined }
+  return { ...state, playerAssets, squadrons, round: state.round + 1, phase: 'plan', aaaMove: undefined, lastResult: undefined }
 }
 
 export const advanceToNextRound = (state: MatchState): MatchState => {

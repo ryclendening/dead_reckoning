@@ -1,0 +1,55 @@
+import { isOperationalSite } from './equipmentRules'
+import { axialToPoint, snapToHex } from './hex'
+import { constructionPlacementValidator } from './sideEconomy'
+import { sidePlanningContext, type SidePlanningContext } from './sideContext'
+import type { AaaMove, Asset, MatchState, Point } from './types'
+
+export const AAA_MOVE_RANGE = 2
+const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
+
+export function canMoveAaa(asset: Asset, phase: MatchState['phase'], round: number) {
+  return phase === 'plan' && round > 1 && asset.kind === 'aaa' && isOperationalSite(asset)
+}
+
+export function aaaDestinationValidator(context: SidePlanningContext, assetId: string) {
+  const battery = context.assets.find(asset => asset.id === assetId)
+  if (!battery || !canMoveAaa(battery, context.phase, context.round)) {
+    return () => 'Choose an operational AAA battery from round two onward.'
+  }
+  const placement = constructionPlacementValidator({
+    ...context, assets: context.assets.filter(asset => asset.id !== assetId),
+  }, 'aaa')
+  return (point: Point): string | undefined => {
+    if (!Number.isFinite(point[0]) || !Number.isFinite(point[1]) || distance(snapToHex(point), point) > .001) {
+      return 'Choose a highlighted map hex.'
+    }
+    const gap = distance(point, battery.position)
+    if (gap <= .001 || gap > AAA_MOVE_RANGE + .001) return 'Choose a different hex within 2 map units.'
+    return placement(point).reason
+  }
+}
+
+export function legalAaaDestinations(context: SidePlanningContext, assetId: string): Point[] {
+  const battery = context.assets.find(asset => asset.id === assetId)
+  if (!battery) return []
+  const [x, z] = snapToHex(battery.position)
+  const validate = aaaDestinationValidator(context, assetId)
+  const destinations: Point[] = []
+  for (let q = -2; q <= 2; q++) {
+    for (let r = -2; r <= 2; r++) {
+      const [dx, dz] = axialToPoint(q, r)
+      const point = snapToHex([x + dx, z + dz])
+      if (!validate(point)) destinations.push(point)
+    }
+  }
+  return destinations
+}
+
+export function moveAaa(assets: Asset[], move: AaaMove | undefined) {
+  if (!move) return assets
+  return assets.map(asset => asset.kind === 'aaa' && asset.id === move.assetId ? { ...asset, position: [...move.position] as Point } : asset)
+}
+
+export function validateAaaMove(state: MatchState, move: AaaMove) {
+  return aaaDestinationValidator(sidePlanningContext(state, 'player'), move.assetId)(move.position)
+}

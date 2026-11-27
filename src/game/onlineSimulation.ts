@@ -1,6 +1,7 @@
+import { moveAaa } from './aaaRelocation'
 import { resolveRound } from './engine'
 import { applyRoundIncome, deriveLogisticsIncome } from './economy'
-import { foundNewDefenseUpgrade, reportedEnemyAsset } from './defenseIntel'
+import { foundNewDefenseUpgrade, reportedEnemyAsset, sameSitePosition } from './defenseIntel'
 import { applyRecoveryOutcomesToBasing } from './forwardBasing'
 import type { Asset, CombatEvent, EnemyFlight, GroundSiteSighting, MatchState, RoundResult, Squadron } from './types'
 import { CAMPAIGN_ROUND_LIMIT, type CampaignOutcome } from './campaign'
@@ -34,7 +35,7 @@ function knownReports(state: MatchState, enemyToCanonical: Map<string, string>):
   return state.enemyAssets.flatMap(asset => {
     const id = enemyToCanonical.get(localId(asset.id))
     return id ? [{ id, kind: asset.kind, position: clone(asset.position), health: asset.health,
-      maxHealth: asset.maxHealth, observedRound: Math.max(1, state.round), defenseSurvey: clone(asset.defenseSurvey), upgrades: clone(asset.defenseSurvey?.upgrades) }] : []
+      maxHealth: asset.maxHealth, observedRound: asset.observedRound ?? Math.max(1, state.round), defenseSurvey: clone(asset.defenseSurvey), upgrades: clone(asset.defenseSurvey?.upgrades) }] : []
   })
 }
 
@@ -50,14 +51,15 @@ function makeCpuState(seat: MatchState, orders: Squadron[], reports: CpuSiteRepo
   }
 }
 
-function observedEnemyAssets(input: Asset[], actual: Asset[], refreshed: Set<string>, strikeHealth: Map<string, number>): Asset[] {
+function observedEnemyAssets(input: Asset[], actual: Asset[], refreshed: Set<string>, strikeHealth: Map<string, number>, round: number): Asset[] {
   const known = new Map(input.filter(asset=>!asset.hidden&&asset.intel!=='unknown')
     .map(asset=>[localId(asset.id),reportedEnemyAsset(asset)]))
   for (const asset of actual) {
     const id = localId(asset.id)
     const prior = known.get(id)
     if (refreshed.has(id)) {
-      known.set(id,{...reportedEnemyAsset(clone(asset)),id:opponentId(id),intel:'confirmed',confidence:Math.max(90,prior?.confidence??0),hidden:false})
+      known.set(id,{...reportedEnemyAsset(clone(asset)),id:opponentId(id),intel:'confirmed',confidence:Math.max(90,prior?.confidence??0),hidden:false,lastObservedPosition:undefined,
+        observedRound:asset.kind==='aaa'?round:undefined})
     }
     const strike = strikeHealth.get(id)
     const current = known.get(id)
@@ -128,7 +130,12 @@ function projectResult(result: RoundResult, ownIds: Set<string>, opponentIds: Se
     const target=result.assets.find(asset=>localId(asset.id)===localId(effect.targetId))
     if(target)opponentStrikeHealth.set(localId(effect.targetId),target.health)
   }
-  const knownAssets = observedEnemyAssets(input.enemyAssets,result.assets,refreshed,opponentStrikeHealth)
+  const knownAssets = observedEnemyAssets(input.enemyAssets,result.assets,refreshed,opponentStrikeHealth,input.round)
+  const aaaPositionIsKnown = (effect: RoundResult['weaponEffects'][number]) => {
+    const report = input.enemyAssets.find(asset => asset.id === ownId(effect.sourceId))
+    return report && sameSitePosition(report.position, effect.from) || sightings.some(sighting =>
+      localId(sighting.asset.id) === localId(effect.sourceId) && sighting.start <= effect.start+.001 && sighting.end >= effect.start-.001)
+  }
   const groundReplay = {
     friendlyAtStart: clone(input.playerAssets),
     knownEnemyAtStart: clone(input.enemyAssets.filter(asset=>!asset.hidden&&asset.intel!=='unknown').map(reportedEnemyAsset)),
@@ -158,14 +165,16 @@ function projectResult(result: RoundResult, ownIds: Set<string>, opponentIds: Se
   }]
   for (const report of ownReports.filter(item => item.recovered)) {
     const asset = knownAssets.find(item => item.id === report.assetId)
-    if (asset) events.push({ id: report.id, time: result.duration, tone: 'friendly', title: report.kind === 'defense-upgrade' ? 'DEFENSE UPGRADE SURVEYED' : 'INTEL RECOVERED', detail: report.detail, position: asset.position })
+    if (asset) events.push({ id: report.id, time: result.duration, tone: 'friendly', title: report.kind === 'defense-upgrade' ? 'DEFENSE UPGRADE SURVEYED' : report.kind === 'site-relocated' ? 'AAA LOCATION UPDATED' : 'INTEL RECOVERED', detail: report.detail, position: asset.position })
   }
   for (const effect of result.weaponEffects.filter(item => (item.kind === 'air-to-ground-missile' || item.kind === 'bomb') && hasOwn(item.sourceId) && knownAssetIds.has(item.targetId))) {
     const squadron = ownResultSquadrons.find(item => item.id === ownId(effect.sourceId))
     const target = knownAssets.find(asset => asset.id === effect.targetId)
-    if (squadron) events.push({ id: `strike-${effect.sourceId}-${Math.round(effect.start * 20)}`, time: effect.start, tone: 'friendly',
+    if (squadron) events.push({ id: `launch-${effect.id}`, time: effect.start, tone: 'friendly',
       title: effect.kind === 'bomb' ? 'BOMB RELEASED' : 'GROUND STRIKE LAUNCHED',
       detail: effect.kind === 'bomb' ? `${squadron.callsign} releases a bomb on confirmed ${target?.kind ?? 'ground'} coordinates.` : `${squadron.callsign} releases an air-to-ground missile.`, position: effect.from })
+    if (!effect.hit) events.push({ id: `miss-${effect.id}`, time: effect.end, tone: 'warning',
+      title: 'GROUND STRIKE MISSED', detail: 'No target at the reported coordinates.', position: effect.to })
   }
   // Reconstruct notices only from this seat’s own flight tracks.
   for (const interval of result.behaviorIntervals) {
@@ -185,7 +194,9 @@ function projectResult(result: RoundResult, ownIds: Set<string>, opponentIds: Se
   const authorizedParticipant = (id: string, time: number) =>
     hasOwn(id) || knownAssetIds.has(id) || authorizedFrame(id, time)
   const sequences = result.combatSequences.filter(sequence => sequence.participantIds.some(hasOwn) &&
-    (sequence.kind === 'strike' || sequence.participantIds.every(id => authorizedParticipant(id, sequence.start)))).map((sequence, index) => ({
+    (sequence.kind === 'strike'
+      ? sequence.exchanges.some(exchange => exchange.hit || hasOwn(exchange.attackerId))
+      : sequence.participantIds.every(id => authorizedParticipant(id, sequence.start)))).map((sequence, index) => ({
     ...clone(sequence), id: `replay-${sequence.kind}-${index}`,
     participantIds: sequence.participantIds.map(id => authorizedParticipant(id, sequence.start) ? ownId(id) : 'hostile-aircraft'),
     finalDisposition: Object.fromEntries(Object.entries(sequence.finalDisposition).filter(([id]) => hasOwn(id)).map(([id, mode]) => [ownId(id), mode])),
@@ -216,11 +227,15 @@ function projectResult(result: RoundResult, ownIds: Set<string>, opponentIds: Se
         .map(item => ({ ...item, participantId: ownId(item.participantId), opponentId: ownId(item.opponentId) })),
     } } : {}),
   })) as RoundResult['combatSequences']
-  const effects = result.weaponEffects.filter(effect => (hasOwn(effect.targetId) && (hasOwn(effect.sourceId) || knownAssetIds.has(effect.sourceId) ||
-      authorizedFrame(effect.sourceId, effect.start) || effect.kind === 'bomb' || effect.kind === 'air-to-ground-missile')) ||
-    (hasOwn(effect.sourceId) && (knownAssetIds.has(effect.targetId) || authorizedFrame(effect.targetId, effect.start))))
-    .map((effect, index) => {
-      const authorizedSource=hasOwn(effect.sourceId)||knownAssetIds.has(effect.sourceId)||authorizedFrame(effect.sourceId,effect.start)
+  const effects = result.weaponEffects.filter(effect => {
+    const groundAttack = effect.kind === 'bomb' || effect.kind === 'air-to-ground-missile'
+    if (hasOwn(effect.sourceId)) return knownAssetIds.has(effect.targetId) || authorizedFrame(effect.targetId,effect.start) || hasOwn(effect.targetId)
+    if (!hasOwn(effect.targetId)) return false
+    if (groundAttack) return effect.hit
+    return effect.kind === 'aaa' || knownAssetIds.has(effect.sourceId) || authorizedFrame(effect.sourceId,effect.start)
+  }).map((effect, index) => {
+      const revealSource=hasOwn(effect.sourceId)||(effect.kind==='aaa'
+        ? aaaPositionIsKnown(effect) : knownAssetIds.has(effect.sourceId)||authorizedFrame(effect.sourceId,effect.start))
       let to = clone(effect.to)
       if (hasOpponent(effect.targetId)) {
         const lastVisible = contactTracks.find(track => track.unitId === ownId(effect.targetId))?.frames.filter(frame => frame.time <= effect.end).at(-1)
@@ -228,8 +243,8 @@ function projectResult(result: RoundResult, ownIds: Set<string>, opponentIds: Se
       }
       // A bomb or ground missile striking an owned site may be shown as an
       // impact without exposing an undetected launch point or aircraft ID.
-      const from=authorizedSource?clone(effect.from):to
-      const sourceId=authorizedSource?ownId(effect.sourceId):'hostile-aircraft'
+      const from=revealSource?clone(effect.from):to
+      const sourceId=revealSource?ownId(effect.sourceId):'hostile-aircraft'
       return { ...clone(effect), id: `replay-effect-${Math.round(effect.start * 20)}-${sourceId}-${ownId(effect.targetId)}-${index}`,
         sourceId, targetId: ownId(effect.targetId), from, to }
     })
@@ -272,7 +287,7 @@ function projectSeat(input: MatchState, enemyAssetsForSeat: Asset[], ownAssetsFo
   resultForSeat: RoundResult, outcome: CampaignOutcome | undefined): MatchState {
   const paid = applyRoundIncome(input, input.round, resultForSeat.logisticsIncome, true)
   return {
-    ...clone(input), phase: 'debrief', round: input.round, seed: input.seed, campaignScore: input.campaignScore + resultForSeat.roundScore,
+    ...clone(input), phase: 'debrief', aaaMove: undefined, round: input.round, seed: input.seed, campaignScore: input.campaignScore + resultForSeat.roundScore,
     squadrons: ownFormationValues, playerAssets: ownAssetsForSeat, enemyAssets: enemyAssetsForSeat,
     playerBaseHealth: ownAssetsForSeat.find(asset => asset.kind === 'base')?.health ?? input.playerBaseHealth,
     enemyBaseHealth: enemyAssetsForSeat.find(asset => asset.kind === 'base')?.health ?? input.enemyBaseHealth,
@@ -287,12 +302,12 @@ function projectSeat(input: MatchState, enemyAssetsForSeat: Asset[], ownAssetsFo
 
 /** Resolve both committed sides once, then publish a visibility-safe replay to each seat. */
 export function resolveOnlineRound(seats: [MatchState, MatchState], seed: number): [MatchState, MatchState] {
-  const [a, b] = seats
+  const [a, b] = seats.map(seat => ({ ...seat, playerAssets: moveAaa(seat.playerAssets, seat.aaaMove), aaaMove: undefined }))
   const aAssetsByLocalId = new Map(a.playerAssets.map(asset => [localId(asset.id), asset]))
   const aEnemyReports = new Map(a.enemyAssets.map(asset => [localId(asset.id), asset]))
   const bAssets = b.playerAssets.map(asset => {
     const report = aEnemyReports.get(localId(asset.id))
-    return { ...mapAsset(asset, opponentId(asset.id)), defenseSurvey: report?.defenseSurvey, intel: report?.intel ?? 'unknown', confidence: report?.confidence ?? 0,
+    return { ...mapAsset(asset, opponentId(asset.id)), defenseSurvey: report?.defenseSurvey, lastObservedPosition: report?.kind === 'aaa' ? report.position : undefined, observedRound: report?.observedRound, intel: report?.intel ?? 'unknown', confidence: report?.confidence ?? 0,
       hidden: !report || report.intel === 'unknown' || report.hidden }
   })
   const bKnownTargets = new Map<string, string>()
@@ -326,7 +341,7 @@ export function resolveOnlineRound(seats: [MatchState, MatchState], seed: number
       sortieOrdered: flight.sortieOrdered, plannedRecoveryFieldId: undefined }
   })
   const aFormations = raw.squadrons.map(item => clone(item))
-  const bOwnAssets = raw.assets.map(asset => ({ ...clone(asset), id: localId(asset.id), defenseSurvey: undefined, intel: 'confirmed' as const, confidence: 100, hidden: false, basedFormationIds: asset.basedFormationIds?.map(localId) }))
+  const bOwnAssets = raw.assets.map(asset => ({ ...clone(asset), id: localId(asset.id), defenseSurvey: undefined, lastObservedPosition: undefined, observedRound: undefined, intel: 'confirmed' as const, confidence: 100, hidden: false, basedFormationIds: asset.basedFormationIds?.map(localId) }))
   const bSettledAssets = applyRecoveryOutcomesToBasing(bOwnAssets, bRecovery.map(item => ({ ...item,
     formationId: localId(item.formationId), launchFieldId: localId(item.launchFieldId), plannedFieldId: localId(item.plannedFieldId), actualFieldId: item.actualFieldId ? localId(item.actualFieldId) : undefined,
   })), bFormations)
@@ -370,6 +385,9 @@ export function resolveOnlineRound(seats: [MatchState, MatchState], seed: number
     if (!previous || previous.intel === 'unknown' || previous.hidden) {
       reports.push({ id: `intel-${asset.id}`, observerId, assetId: asset.id, confidence: 90,
         recovered: true, detail: `Recovered ${asset.kind} coordinates.` })
+    } else if (asset.kind === 'aaa' && !sameSitePosition(previous.position, asset.position)) {
+      reports.push({ id: `relocated-${asset.id}`, kind: 'site-relocated', observerId, assetId: asset.id, confidence: 90,
+        recovered: true, detail: 'Recovered updated AAA coordinates.' })
     }
     const surveyObserver = raw.cpuReport?.defenseSurveyObservers?.[localId(asset.id)]
     if (surveyObserver && foundNewDefenseUpgrade(previous?.defenseSurvey, asset.defenseSurvey)) {

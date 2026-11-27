@@ -1,3 +1,6 @@
+import { aaaDestinationValidator, moveAaa } from '../aaaRelocation'
+import { sidePlanningContext } from '../sideContext'
+import { planAaaMove } from './placement'
 import { OPENING_CONDITION, OPENING_LOGISTICS, OPENING_RESERVES } from '../openingForces'
 import { isCampaign } from '../campaign'
 import type { Asset, MatchState, Point, Squadron } from '../types'
@@ -31,7 +34,14 @@ export function planCpu(view:CpuPlanningView):CpuPlan {
 }
 export function prepareCpuRound(state:MatchState, options?: { holdFormations: boolean }):MatchState {
   if(!isCampaign(state)||!state.cpu||['adapt','debrief','victory','defeat','draw'].includes(state.phase)||state.cpu.plan?.round===state.round)return state
-  const view=cpuPlanningView(state);if(!view)return state
+  let view=cpuPlanningView(state);if(!view)return state
+  const move = options?.holdFormations ? undefined : planAaaMove(view)
+  if (move && !aaaDestinationValidator(sidePlanningContext(state, 'cpu'), move.assetId)(move.position)) {
+    const enemyAssets = moveAaa(state.enemyAssets.map(asset => asset.id === move.assetId && asset.intel === 'confirmed' && !asset.hidden
+      ? { ...asset, lastObservedPosition: asset.lastObservedPosition ?? asset.position } : asset), move)
+    state = { ...state, enemyAssets }
+    view = cpuPlanningView(state)!
+  }
   const plan: CpuPlan = options?.holdFormations ? {
     round: state.round,
     objective: 'defend',
@@ -40,7 +50,7 @@ export function prepareCpuRound(state:MatchState, options?: { holdFormations: bo
     orders: view.cpu.formations.map(formation => hold(view, formation)),
     candidates: [],
   } : planCpu(view)
-  return {...state,cpu:{...state.cpu,version:2,intent:plan.intent,plan}}
+  return {...state,cpu:{...state.cpu!,version:2,intent:plan.intent,plan}}
 }
 export function cpuFlights(state:MatchState):import('../types').EnemyFlight[] {
   return prepareCpuRound(state).cpu!.plan!.orders.map(order=>({...order,initialAircraft:order.aircraft,target:order.strikeTargetId||order.bombingTargets?.length?'base':'decoy',detectionWindows:[]}))

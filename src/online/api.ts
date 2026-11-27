@@ -90,9 +90,12 @@ function parseAction(value: unknown): OnlineAction {
     case 'lock-deploy':
     case 'debrief':
     case 'next-round': return { type: item.type }
-    case 'lock-plan':
+    case 'lock-plan': {
       if (!Array.isArray(item.orders)) invalid()
-      return { type: item.type, orders: item.orders.map(parseOrder) }
+      const move = item.aaaMove === undefined ? undefined : record(item.aaaMove)
+      return { type: item.type, orders: item.orders.map(parseOrder),
+        aaaMove: move && { assetId: identifier(move.assetId), position: point(move.position) } }
+    }
     case 'purchase': {
       const { actionId } = item
       const target = record(item.target)

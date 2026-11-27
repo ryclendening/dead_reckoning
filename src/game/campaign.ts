@@ -1,4 +1,5 @@
 import type { Asset, MatchState, Squadron } from './types'
+import { enemyAssetAtReport } from './defenseIntel'
 import { canAffordFormation } from './economyRules'
 
 export const CAMPAIGN_ROUND_LIMIT = 10
@@ -52,7 +53,7 @@ function outcomeUnderRules(state: MatchState, legacy?: 'cash' | 'reserves'): Cam
 
 /** Only recovered, confirmed intelligence can authorize a new ground strike. */
 export function groundStrikeTargets(state: Pick<MatchState, 'enemyAssets'>): Asset[] {
-  return state.enemyAssets.filter(asset => asset.health > 0 && asset.intel === 'confirmed' && !asset.hidden)
+  return state.enemyAssets.filter(asset => asset.health > 0 && asset.intel === 'confirmed' && !asset.hidden).map(enemyAssetAtReport)
 }
 export function selectedStrikeTarget(state: Pick<MatchState, 'enemyAssets'>, targetId?: string): Asset | undefined {
   return groundStrikeTargets(state).find(asset => asset.id === targetId)

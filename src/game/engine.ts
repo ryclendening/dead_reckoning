@@ -1,3 +1,4 @@
+import { moveAaa } from './aaaRelocation'
 import { samStatusAt } from './airDefense'
 import { enemyBaseFor } from './data'
 import {calculateFighterSidePower,createFighterEngagementRecord,evaluateFighterNumericalAdvantage,evaluateFighterPositionalAdvantage,FIGHTER_CAP_DEFENSE_DELTA,FIGHTER_OPENING_MISSILE_DAMAGE,FIGHTER_OPENING_MISSILE_HIT_PROBABILITY,FIGHTER_PATROL_ATTACK_DELTA,FIGHTER_PATROL_EXPOSURE_DELTA,FIGHTER_POSITIONAL_HIT_MODIFIERS,FIGHTER_SUSTAINED_GUN_HIT_PROBABILITY,resolveFighterHitProbability,selectFighterOpeningAttacker} from './combat'
@@ -7,7 +8,7 @@ import { deriveLogisticsIncome, settleLogisticsIncome } from './economy'
 import { applyRecoveryOutcomesToBasing, formationField, isOperationalAirfield, nearestReachableAlternate, normalizeFormationBasing, recoveryPath, setAirfieldOperational, transitDestination } from './forwardBasing'
 import { fighterIsResponsibleFor, mayContinueMissionPursuit, nearestResponsibleContact, preferredObjectiveThreat } from './missionResponsibility'
 import { decideReaction } from './reactionLifecycle'
-import { BASE_STRIKE_RANGE, ENEMY_TARGETING_THRESHOLD, selectedStrikeTarget, isCampaign } from './campaign'
+import { BASE_STRIKE_RANGE, ENEMY_TARGETING_THRESHOLD, groundStrikeTargets, isCampaign } from './campaign'
 import { patrolLoopStart, validateGroundStrikeOrder, validateStrikeGeometry, validateBomberOrder, validateBomberOrderForPlayer } from './routeTemplates'
 import { groundAttackDamage } from './strikeRules'
 import { facingAfterMove } from './heading'
@@ -16,10 +17,10 @@ import { aircraftSensorRange, aircraftType } from './aircraftTypes'
 import { routeFuelCost, segmentFuelCost, terrainKnownWithin } from './terrain'
 import { friendlyTerritoryForAssets } from './territory'
 import { groundObservationRange, siteObservationRange } from './siteObservation'
-import { foundNewDefenseUpgrade, isDefenseSite, surveyDefense } from './defenseIntel'
+import { foundNewDefenseUpgrade, isDefenseSite, sameSitePosition, surveyDefense } from './defenseIntel'
 import type { DefenseSurvey } from './types'
 import { defenseProfile, effectiveDefenseProfile, inCoverageCircle, radarRange, RADAR_BASE_RANGE, SAM_FLIGHT_SECONDS, AAA_FLIGHT_SECONDS, AAA_BURST_INTERVAL, SAM_DEPLOYMENT_LIMIT } from './equipmentRules'
-import { cpuFlights, cpuReportAt } from './cpu/planner'
+import { cpuFlights, cpuReportAt, prepareCpuRound } from './cpu/planner'
 import { settleCpuRound } from './cpu/settlement'
 import type { CpuSiteReport, CpuTraffic } from './cpu/types'
 export { EXECUTION_SECONDS, FLIGHT_SPEED, MAX_FLIGHT_DISTANCE, missionDistance, routeDistance } from './flightRules'
@@ -410,13 +411,17 @@ function activeDogfightPresentation(engagement:ActiveEngagement):ActiveDogfightP
     ...(engagement.mergedAt===undefined?{}:{mergedAt:engagement.mergedAt})}
 }
 
-function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Generator<RoundResult,RoundResult,SimulationCommand[]>{
-  const normalizedPlayerAssets=normalizeFormationBasing(state.squadrons,state.playerAssets);const simulationState={...state,playerAssets:normalizedPlayerAssets};const base=playerBase(simulationState); const enemyBase=state.enemyAssets.find(asset=>asset.kind==='base')?.position??enemyBaseFor(state.world); const assets=structuredClone(normalizeFormationBasing(state.cpu?.formations??[],state.enemyAssets)); let playerAssets=structuredClone(normalizedPlayerAssets); const squadrons=structuredClone(state.squadrons); const flights=enemyFlights(simulationState);const cpuActive=isCampaign(state)&&!!state.cpu;
+function* simulateRoundTicks(input:MatchState, recordOpponentView:boolean):Generator<RoundResult,RoundResult,SimulationCommand[]>{
+  const state=prepareCpuRound(input)
+  const normalizedPlayerAssets=normalizeFormationBasing(state.squadrons,moveAaa(state.playerAssets,state.aaaMove));const simulationState={...state,playerAssets:normalizedPlayerAssets};const base=playerBase(simulationState); const enemyBase=state.enemyAssets.find(asset=>asset.kind==='base')?.position??enemyBaseFor(state.world); const assets=structuredClone(normalizeFormationBasing(state.cpu?.formations??[],state.enemyAssets)); let playerAssets=structuredClone(normalizedPlayerAssets); const squadrons=structuredClone(state.squadrons); const flights=enemyFlights(simulationState);const cpuActive=isCampaign(state)&&!!state.cpu;
   const friendlyTerrain=terrainKnownWithin(state.world.terrain,state.mappedAreas,2.65,friendlyTerritoryForAssets(state.world.friendlyTerritory,playerAssets))
   const hostileTerrain=terrainKnownWithin(state.world.terrain,state.cpu?.mappedAreas??[],2.65,friendlyTerritoryForAssets({center:[...enemyBase],radius:4.5},assets))
   const cpuStrikeReleases:NonNullable<import('./cpu/types').CpuRoundReport['strikes']>=[];const cpuTrackIds=new Map<string,string>();const cpuTrackId=(id:string)=>{if(!cpuTrackIds.has(id))cpuTrackIds.set(id,`cpu-r${state.round}-track-${cpuTrackIds.size+1}`);return cpuTrackIds.get(id)!};const cpuApproaches=new Map<string,CpuTraffic>();const approach=(position:Point,role:CpuTraffic['role'],source:'visual'|'radar',time:number):CpuTraffic=>{const bearing=Math.atan2(position[1]-enemyBase[1],position[0]-enemyBase[0]),sector=(Math.round(bearing/(Math.PI/4))+8)%8;const angle=sector*Math.PI/4,band=Math.max(4,Math.round(distance(position,enemyBase)/4)*4);return {position:[enemyBase[0]+Math.cos(angle)*band,enemyBase[1]+Math.sin(angle)*band],role,source,observedAt:time,bearing:angle,sector,observedRound:state.round}}
   const defenseSurveysByObserver=new Map<string,Map<string,DefenseSurvey>>()
   const priorCpuSites=new Map(state.cpu?.sites.map(site=>[site.id,site]))
+  const friendlyStrikeReports=new Map(groundStrikeTargets(state).map(site=>[site.id,site]))
+  const strikeReport = (unit: SimUnit, targetId?: string) =>
+    targetId ? (unit.friendly?friendlyStrikeReports:priorCpuSites).get(targetId) : undefined
   const cpuSites=new Map<string,Map<string,CpuSiteReport>>(),cpuTraffic=new Map<string,Map<string,CpuTraffic>>()
   const events:CombatEvent[]=[]; const sequences:CombatSequence[]=[]; const effects:WeaponEffect[]=[]; const observations:ContactObservation[]=[]; const plans:InterceptPlan[]=[]; const intelReports:IntelReport[]=[]; const intervals:ContactInterval[]=[]; const behavior:BehaviorInterval[]=[]; const commands:SimulationCommand[]=[];const threatAlerts:ThreatAlert[]=[];const alertedThreats=new Set<string>();const pendingImpacts:PendingImpact[]=[];let baseDamage=0,enemyBaseDamage=0,baseExposure=state.baseExposure,baseExposureDelta=0; const add=(tone:CombatEvent['tone'],title:string,detail:string,position?:Point,time=0)=>events.push({id:`${state.round}-${events.length}`,tone,title,detail,position,time});
   const make=(s:Squadron|EnemyFlight,friendly:boolean):SimUnit=>{
@@ -505,7 +510,7 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
       last.end = time
       return
     }
-    const sighting = { asset: { ...asset, basedFormationIds: undefined, upgrades: undefined, defenseSurvey: undefined, intel: 'probable' as const, confidence: 70, hidden: false }, start: time, end: time }
+    const sighting = { asset: { ...asset, lastObservedPosition: undefined, observedRound: undefined, basedFormationIds: undefined, upgrades: undefined, defenseSurvey: undefined, intel: 'probable' as const, confidence: 70, hidden: false }, start: time, end: time }
     groundSightings[side].push(sighting)
     latestSightings[side].set(asset.id, sighting)
   }
@@ -518,10 +523,12 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
       const fixedTarget=[...assets,...playerAssets].find(asset=>asset.id===pending.effect.targetId)
       const flightTarget=byId.get(pending.effect.targetId)
       let applied=0
-      if(fixedTarget){applied=pending.effect.hit?Math.min(fixedTarget.health,pending.effect.damage):0;fixedTarget.health=Math.max(0,fixedTarget.health-applied);if(applied>0)fixedTarget.struck=true;pending.exchange.targetStrength=fixedTarget.health
+      if(fixedTarget&&pending.effect.hit){applied=Math.min(fixedTarget.health,pending.effect.damage);fixedTarget.health=Math.max(0,fixedTarget.health-applied);if(applied>0)fixedTarget.struck=true;pending.exchange.targetStrength=fixedTarget.health
         const hostileTarget=assets.includes(fixedTarget)
         if(fixedTarget.kind==='base'){if(hostileTarget)enemyBaseDamage+=applied;else baseDamage+=applied}
         if(applied>0)add(hostileTarget?'friendly':'danger',fixedTarget.kind==='base'?(hostileTarget?'ENEMY BASE STRUCK':'HOME BASE STRUCK'):'GROUND TARGET STRUCK',`${fixedTarget.name??fixedTarget.kind.toUpperCase()} takes ${applied} damage.`,fixedTarget.position,time)
+      }else if(fixedTarget){
+        if(byId.get(pending.effect.sourceId)?.friendly)add('warning','GROUND STRIKE MISSED','No target at the reported coordinates.',pending.effect.to,time)
       }else if(flightTarget){
         applied=pending.effect.hit&&!terminal(flightTarget)?Math.min(flightTarget.strength,pending.effect.damage):0
         if((pending.pursuit||pending.effect.kind==='aaa')&&terminal(flightTarget)){pending.effect.hit=false;pending.exchange.hit=false;pending.exchange.moraleDamage=0}
@@ -583,7 +590,7 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
             if(u.loopStart!==undefined)u.waypoint=u.loopStart+1
             else {
               const order=u.source as Squadron
-              const target=order.mission==='base-strike'?(u.friendly?selectedStrikeTarget(state,order.strikeTargetId):cpuActive?playerAssets.find(asset=>asset.id===order.strikeTargetId&&asset.health>0):undefined):undefined
+              const target=order.mission==='base-strike'?strikeReport(u,order.strikeTargetId):undefined
               const strikeStillPossible=!!target&&!u.strikeLaunched&&distance(u.position,target.position)<=BASE_STRIKE_RANGE+.001
               if(!strikeStillPossible)beginRecovery(u,time,'route-complete')
             }
@@ -758,13 +765,17 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
       if(!target||target.role!=='recon'||engagedUnitIds().has(target.id))continue;const started=createActiveEngagement(`pursuit-${state.round}-${engagementSerial++}`,'pursuit',attacker,target,time,transition,add);if(started)activeEngagements.push(started)
     }
     const launchStrike=(source:SimUnit,target:Asset,kind:WeaponKind,releasePoint:Point=source.position,payloadIndex?:number)=>{
+      const report = strikeReport(source, target.id)
+      const aim = target.kind === 'aaa' && report ? report.position : target.position
+      const hit = sameSitePosition(aim, target.position)
+      if (hit && target.health <= 0) return
       if(kind==='bomb'){source.bombReleased??=new Set();if(payloadIndex!==undefined)source.bombReleased.add(payloadIndex)}else source.strikeLaunched=true
       const order=source.source as Squadron
-      const hit=true,amount=groundAttackDamage(order,target.kind,source.strength),suffix=payloadIndex===undefined?'':`-${payloadIndex}`
-      const effect=weapon(`strike-${state.round}-${source.id}${suffix}`,kind,source.id,target.id,time,releasePoint,target.position,hit,amount)
+      const amount=hit?groundAttackDamage(order,target.kind,source.strength):0,suffix=payloadIndex===undefined?'':`-${payloadIndex}`
+      const effect=weapon(`strike-${state.round}-${source.id}${suffix}`,kind,source.id,target.id,time,releasePoint,aim,hit,amount)
       effects.push(effect)
-      if(cpuActive&&!source.friendly)cpuStrikeReleases.push({sourceId:source.id,targetId:target.id,damage:amount,releasedAt:time})
-      const exchange:CombatExchange={id:`strike-${state.round}-${source.id}${suffix}`,time,attackerId:source.id,defenderId:target.id,weapon:kind,damage:amount,moraleDamage:0,hit,position:[...target.position],targetStrength:target.health,targetMorale:0}
+      if(hit&&cpuActive&&!source.friendly)cpuStrikeReleases.push({sourceId:source.id,targetId:target.id,damage:amount,releasedAt:time})
+      const exchange:CombatExchange={id:`strike-${state.round}-${source.id}${suffix}`,time,attackerId:source.id,defenderId:target.id,weapon:kind,damage:amount,moraleDamage:0,hit,position:[...aim],targetStrength:hit?target.health:report?.health??0,targetMorale:0}
       pendingImpacts.push({effect,impactTime:time+.6,exchange})
       add(source.friendly?'friendly':'danger',kind==='bomb'?'BOMB RELEASED':source.friendly?'GROUND STRIKE LAUNCHED':'ENEMY STRIKE INBOUND',kind==='bomb'?`${source.callsign} releases a bomb against ${target.name??target.kind.toUpperCase()}.`:`${source.callsign} releases an air-to-ground missile.`,source.friendly?source.position:undefined,time)
     }
@@ -773,8 +784,13 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
       if(terminal(unit)||!previous?.following)continue
       const followingLeg=previous.position
       if(unit.role==='fighter'&&!unit.strikeLaunched&&unit.mode==='following-route'&&!engagedUnitIds().has(unit.id)){
-        if(unit.friendly){const order=unit.source as Squadron,target=assets.find(asset=>asset.id===order.strikeTargetId),release=order.route.at(-1);if(order.mission==='base-strike'&&target&&target.health>0&&release&&closestSegmentDistance(followingLeg,unit.position,release)<=.04)launchStrike(unit,target,'air-to-ground-missile',release)}
-        else if(cpuActive){const order=unit.source as EnemyFlight,target=playerAssets.find(asset=>asset.id===order.strikeTargetId),release=order.route.at(-1);if(order.mission==='base-strike'&&target&&target.health>0&&release&&closestSegmentDistance(followingLeg,unit.position,release)<=.04&&distance(release,target.position)<=BASE_STRIKE_RANGE+.001)launchStrike(unit,target,'air-to-ground-missile',release)}
+        if(unit.friendly||cpuActive){
+          const order=unit.source as Squadron, target=(unit.friendly?assets:playerAssets).find(asset=>asset.id===order.strikeTargetId)
+          const report=strikeReport(unit,order.strikeTargetId), release=order.route.at(-1)
+          const aim=target?.kind==='aaa'?report?.position:target?.position
+          if(order.mission==='base-strike'&&target&&aim&&release&&closestSegmentDistance(followingLeg,unit.position,release)<=.04
+            &&distance(release,aim)<=BASE_STRIKE_RANGE+.001)launchStrike(unit,target,'air-to-ground-missile',release)
+        }
         else if(isCampaign(state)&&state.baseExposure>=ENEMY_TARGETING_THRESHOLD&&closestSegmentDistance(followingLeg,unit.position,base)<=BASE_STRIKE_RANGE+.001){const home=playerAssets.find(asset=>asset.kind==='base');if(home&&home.health>0)launchStrike(unit,home,'air-to-ground-missile',closestPointOnSegment(followingLeg,unit.position,base))}
       }
       if(unit.role!=='bomber')continue
@@ -794,9 +810,11 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
           continue
         }
         if(!outboundAnchor||engagedUnitIds().has(unit.id)){unit.bombReleased?.add(assignment.routeIndex);add('warning','BOMB RELEASE MISSED',`${unit.callsign} crossed the release window for ${target.name??target.kind.toUpperCase()} while unable to release.`,unit.friendly?unit.position:undefined,time);continue}
-        if(target.health<=0){unit.bombReleased?.add(assignment.routeIndex);add('warning','BOMB TARGET DESTROYED',`${target.name??target.kind.toUpperCase()} was destroyed before ${unit.callsign} reached its release point.`,unit.friendly?unit.position:undefined,time);continue}
-        const releasePoint=closestPointOnSegment(followingLeg,unit.position,target.position)
-        if(distance(releasePoint,target.position)<=2.001)launchStrike(unit,target,'bomb',releasePoint,assignment.routeIndex)
+        const aim=target.kind==='aaa'?strikeReport(unit,target.id)?.position:target.position
+        if(!aim)continue
+        if(target.health<=0&&sameSitePosition(aim,target.position)){unit.bombReleased?.add(assignment.routeIndex);add('warning','BOMB TARGET DESTROYED',`${target.name??target.kind.toUpperCase()} was destroyed before ${unit.callsign} reached its release point.`,unit.friendly?unit.position:undefined,time);continue}
+        const releasePoint=closestPointOnSegment(followingLeg,unit.position,aim)
+        if(distance(releasePoint,aim)<=2.001)launchStrike(unit,target,'bomb',releasePoint,assignment.routeIndex)
         else{unit.bombReleased?.add(assignment.routeIndex);add('warning','BOMB RELEASE MISSED',`${unit.callsign} passed outside the delivery range for ${target.name??target.kind.toUpperCase()}.`,unit.friendly?unit.position:undefined,time)}
       }
     }
@@ -836,7 +854,10 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
           pendingImpacts.push({effect,impactTime:effect.end,exchange})
         }
         const extended=!hostile&&separation>profile.baseRange+1e-9
-        add('warning',kind==='sam'?'SAM LAUNCH':'AAA FIRING',kind==='sam'?`SAM site fires on ${target.callsign}${extended?' with radar guidance':''}; missile impact is pending.`:`AAA site opens a tracer burst on ${target.callsign}${extended?' at radar-extended range':''}; impacts are pending.`,asset.position,time)
+        const movedAaa=hostile&&kind==='aaa'&&asset.lastObservedPosition&&!sameSitePosition(asset.lastObservedPosition,asset.position)
+        const sourceObserved=!movedAaa||units.some(observer=>observer.friendly&&!terminal(observer)&&
+          distance(observer.position,asset.position)<=siteObservationRange(observer.role,asset,observer.source))
+        add('warning',kind==='sam'?'SAM LAUNCH':'AAA FIRING',kind==='sam'?`SAM site fires on ${target.callsign}${extended?' with radar guidance':''}; missile impact is pending.`:`AAA site opens a tracer burst on ${target.callsign}${extended?' at radar-extended range':''}; impacts are pending.`,sourceObserved?asset.position:undefined,time)
       }
     }
     // Every damage source updates strength first; this single conversion keeps the aircraft-pip model authoritative.
@@ -905,7 +926,9 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
   for (const {report} of recoveredSites.values()) {
     const survey = cpuSurveys.get(report.id) ?? priorCpuSites.get(report.id)?.defenseSurvey
     if (survey) {
-      report.defenseSurvey = survey
+      const prior = priorCpuSites.get(report.id)
+      report.defenseSurvey = report.kind==='aaa'&&prior&&!sameSitePosition(prior.position,report.position)&&survey.round!==state.round
+        ? {...survey,range:undefined}:survey
       report.upgrades = survey.upgrades
     }
   }
@@ -950,7 +973,30 @@ function* simulateRoundTicks(state:MatchState, recordOpponentView:boolean):Gener
     }
   })
   const recoveryOutcomes=allRecoveryOutcomes.filter(o=>squadrons.some(s=>s.id===o.formationId))
-    for(const u of units.filter(u=>u.friendly)){const s=squadrons.find(x=>x.id===u.id)!;if(s.sortieOrdered===false){Object.assign(s,{plannedRecoveryFieldId:undefined});continue}Object.assign(s,{aircraft:u.aircraft,strength:u.strength,morale:u.morale,plannedRecoveryFieldId:undefined,status:u.trapped?'trapped':u.mode==='destroyed'?'destroyed':'rtb',...sortieCondition(s,!!u.trapped||u.mode==='grounded')});for(const id of u.observed){const asset=assets.find(a=>a.id===id)!;const recovered=u.mode==='recovered';const newlyDiscovered=asset.intel==='unknown';if(newlyDiscovered)intelReports.push({id:`intel-${u.id}-${id}`,observerId:u.id,assetId:id,confidence:90,recovered,detail:`${u.callsign} ${recovered?'recovered':'did not recover'} observation of ${asset.kind}.`});if(recovered){asset.confidence=Math.max(90,asset.confidence);asset.intel=levelFor(asset.confidence);asset.hidden=false;if(newlyDiscovered)add('friendly','INTEL RECOVERED',`${u.callsign} returns with ${asset.kind.toUpperCase()} coordinates.`,asset.position,duration)}else if(newlyDiscovered)add('danger','INTEL LOST',`${u.callsign}'s observation did not return.`,undefined,duration)}}
+  for(const unit of units.filter(unit=>unit.friendly)){
+    const squadron=squadrons.find(item=>item.id===unit.id)!
+    if(squadron.sortieOrdered===false){squadron.plannedRecoveryFieldId=undefined;continue}
+    Object.assign(squadron,{aircraft:unit.aircraft,strength:unit.strength,morale:unit.morale,plannedRecoveryFieldId:undefined,status:unit.trapped?'trapped':unit.mode==='destroyed'?'destroyed':'rtb',...sortieCondition(squadron,!!unit.trapped||unit.mode==='grounded')})
+    for(const id of unit.observed){
+      const asset=assets.find(site=>site.id===id)!
+      const recovered=unit.mode==='recovered', newlyDiscovered=asset.intel==='unknown'
+      if(newlyDiscovered)intelReports.push({id:`intel-${unit.id}-${id}`,observerId:unit.id,assetId:id,confidence:90,recovered,detail:`${unit.callsign} ${recovered?'recovered':'did not recover'} observation of ${asset.kind}.`})
+      if(recovered){
+        asset.confidence=Math.max(90,asset.confidence);asset.intel=levelFor(asset.confidence);asset.hidden=false
+        if(newlyDiscovered)add('friendly','INTEL RECOVERED',`${unit.callsign} returns with ${asset.kind.toUpperCase()} coordinates.`,asset.position,duration)
+        if(asset.kind==='aaa'){
+          if(asset.lastObservedPosition&&!sameSitePosition(asset.lastObservedPosition,asset.position)){
+            const detail=`${unit.callsign} returns with updated AAA coordinates.`
+            intelReports.push({id:`relocated-${id}`,kind:'site-relocated',observerId:unit.id,assetId:id,confidence:90,recovered:true,detail})
+            add('friendly','AAA LOCATION UPDATED',detail,asset.position,duration)
+            if(asset.defenseSurvey&&asset.defenseSurvey.round!==state.round)asset.defenseSurvey={...asset.defenseSurvey,range:undefined}
+          }
+          asset.lastObservedPosition=[...asset.position]
+          asset.observedRound=state.round
+        }
+      }else if(newlyDiscovered)add('danger','INTEL LOST',`${unit.callsign}'s observation did not return.`,undefined,duration)
+    }
+  }
   playerAssets=applyRecoveryOutcomesToBasing(playerAssets,recoveryOutcomes,squadrons)
   for(const f of flights){const u=byId.get(f.id)!;Object.assign(f,{aircraft:u.aircraft,strength:u.strength,morale:u.morale,status:u.mode==='destroyed'?'destroyed':'rtb',...(cpuActive?sortieCondition(u.source as Squadron,!!u.trapped||u.mode==='grounded'): {})})}
   if(cpuReport)cpuReport={...cpuReport,confirmedKills:deriveFormationAttrition(state.squadrons,squadrons,confirmedDamageTargets(squadrons,sequences)).filter(item=>item.confirmed).reduce((n,item)=>n+item.aircraftLost,0),strikes:cpuStrikeReleases.filter(s=>recoveredCpu.some(u=>u.id===s.sourceId)),recoveryOutcomes:allRecoveryOutcomes.filter(o=>flights.some(f=>f.id===o.formationId)),mappedAreas:recoveredCpu.filter(u=>u.role==='recon').flatMap(u=>sampleRoute(u.frames.map(f=>f.position)))}
@@ -972,7 +1018,7 @@ export function applyRound(state:MatchState,result:RoundResult):MatchState{
   const enemyAssets=result.assets.map(asset=>asset.kind==='base'?{...asset,health:Math.max(0,Math.min(asset.health,state.enemyBaseHealth-result.enemyBaseDamage))}:asset)
   const home=playerAssets.find(asset=>asset.kind==='base')
   const enemy=enemyAssets.find(asset=>asset.kind==='base')
-  const applied={...state,phase:'debrief' as const,squadrons:result.squadrons,enemyAssets,playerAssets,playerBaseHealth:home?.health??Math.max(0,state.playerBaseHealth-result.baseDamage),enemyBaseHealth:enemy?.health??Math.max(0,state.enemyBaseHealth-result.enemyBaseDamage),baseExposure:result.baseExposure,lastResult:result,command:result.command,campaignScore:state.campaignScore+result.roundScore,seed:state.seed+97,mappedAreas:mergeMappedAreas(state.mappedAreas??[],result.mappedAreas),discoveredBoundaries:mergeBoundarySegments(state.discoveredBoundaries??[],result.discoveredBoundaries??[])}
+  const applied={...state,phase:'debrief' as const,aaaMove:undefined,squadrons:result.squadrons,enemyAssets,playerAssets,playerBaseHealth:home?.health??Math.max(0,state.playerBaseHealth-result.baseDamage),enemyBaseHealth:enemy?.health??Math.max(0,state.enemyBaseHealth-result.enemyBaseDamage),baseExposure:result.baseExposure,lastResult:result,command:result.command,campaignScore:state.campaignScore+result.roundScore,seed:state.seed+97,mappedAreas:mergeMappedAreas(state.mappedAreas??[],result.mappedAreas),discoveredBoundaries:mergeBoundarySegments(state.discoveredBoundaries??[],result.discoveredBoundaries??[])}
   return settleCpuRound(settleLogisticsIncome(applied,result),result)
 }
 export function callReinforcement(result:RoundResult,type:ReinforcementType,time:number,base:Point):RoundResult{if(result.reinforcementCalls.some(call=>call.type===type))return result;const next=structuredClone(result);const option=REINFORCEMENT_OPTIONS[type];const target=next.squadrons.find(s=>s.aircraft<s.maxAircraft);if(type==='replacement-flight'&&!target)return result;if(target&&type==='replacement-flight')target.aircraft=Math.min(target.maxAircraft,target.aircraft+1);const call:ReinforcementCall={id:`reserve-${next.reinforcementCalls.length}`,type,time:Math.min(19,time+.5),scoreCost:option.scoreCost,title:type==='alert-cap'?'ALERT FIGHTERS ARRIVE':'REPLACEMENT FLIGHT INBOUND',detail:type==='alert-cap'?'A reserve fighter pair is ready for the next contact.':`One replacement aircraft ferries into ${target!.callsign}.`,route:[base,[-4,5],base],targetSquadronId:target?.id};next.reinforcementCalls.push(call);next.events.push({id:call.id,time:call.time,tone:'friendly',title:call.title,detail:call.detail,position:base});next.events.sort((a,b)=>a.time-b.time);return next}

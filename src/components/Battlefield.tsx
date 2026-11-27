@@ -1,8 +1,9 @@
+import { AaaSlide } from './AaaSlide'
 import { useProtectGesture, WAYPOINT_HEIGHT, WAYPOINT_HIT_RADIUS } from './useProtectGesture'
 import { debriefMapSites } from '../game/debriefMap'
 import { DebriefMapOverlay, type DebriefFocus } from './DebriefMapOverlay'
 import { flightLineLayer } from './flightRenderLayers'
-import { coverageSurveyFor, reportedEnemyAsset } from '../game/defenseIntel'
+import { coverageSurveyFor, enemyAssetAtReport, reportedEnemyAsset, sameSitePosition } from '../game/defenseIntel'
 import { UnitCard3D } from './UnitCard3D'
 import { GroundSiteLabels } from './GroundSiteLabel'
 import { FighterAirframe } from './FighterAirframe'
@@ -21,7 +22,7 @@ import { Billboard, Html, Line, MapControls, Text } from '@react-three/drei'
 import * as THREE from 'three'
 import type { MapControls as MapControlsImpl } from 'three-stdlib'
 import { EXECUTION_SECONDS } from '../game/engine'
-import { contactProjectionAt, observedGroundSiteIdsAt, projectGroundAssetAt, projectFriendlyUnitAt, projectHostileUnitAt, sampleUnitTrack, sampleUnitTrackForRender, unitTrackFor, type HostileUnitProjection } from '../game/executionProjection'
+import { contactProjectionAt, observedGroundSiteIdsAt, projectEnemyGroundSite, projectGroundAssetAt, projectFriendlyUnitAt, projectHostileUnitAt, sampleUnitTrack, sampleUnitTrackForRender, unitTrackFor, type HostileUnitProjection } from '../game/executionProjection'
 import { axialToPoint, HEX_RADIUS, snapToHex } from '../game/hex'
 import { deriveFogMaskSize, MAPPED_RADIUS, updateLiveFogMask, updatePersistentFogMask } from '../game/fog'
 import { fighterEngagementPresentationAt, openingPositionCuesAt, type OpeningPositionCue } from '../game/engagementPresentation'
@@ -329,12 +330,12 @@ function SiteSelectionRing({selected}:{selected:boolean}){
   </mesh>:null
 }
 
-function Defense({asset,executing,enemy=true,selected=false,missiles=SAM_MISSILES_PER_ROUND,onSelect}:{asset:Asset;executing:boolean;missiles?:number;enemy?:boolean;selected?:boolean;onSelect?:()=>void}){
+function Defense({asset,executing,enemy=true,selected=false,missiles=SAM_MISSILES_PER_ROUND,onSelect,slide=false}:{asset:Asset;executing:boolean;missiles?:number;enemy?:boolean;selected?:boolean;onSelect?:()=>void;slide?:boolean}){
   if(enemy&&asset.intel==='unknown')return null
   if(asset.kind==='radar')return <Radar asset={asset} executing={executing} enemy={enemy} selected={selected} onSelect={onSelect}/>
   const magazine=Math.max(0,Math.floor(defenseProfile(asset)?.magazine??SAM_MISSILES_PER_ROUND))
   const operational=isOperationalSite(asset)
-  return <group position={to3(asset.position,.15)} onClick={event=>{event.stopPropagation();onSelect?.()}}>
+  const model=<group position={slide?[0,.15,0]:to3(asset.position,.15)} onClick={event=>{event.stopPropagation();onSelect?.()}}>
     <SiteSelectionRing selected={selected}/>
     {asset.kind==='sam'?
       <mesh geometry={samModel(magazine,operational?missiles:0)} material={groundSiteMaterial(enemy,operational)} castShadow dispose={null}/>:
@@ -344,6 +345,7 @@ function Defense({asset,executing,enemy=true,selected=false,missiles=SAM_MISSILE
       </>
     }
   </group>
+  return slide?<AaaSlide position={asset.position}>{model}</AaaSlide>:model
 }
 
 function AircraftModel({role,enemy=false,reinforcement=false,openingPosition}:{role:Squadron['role'];enemy?:boolean;reinforcement?:boolean;openingPosition?:OpeningPositionCue}){
@@ -604,9 +606,9 @@ function enemyStatusAt(flight:EnemyFlight,frame:UnitFrame,initialStrength?:numbe
 }
 
 
-export interface BattlefieldProps {cameraMemory?:{current:CameraPoseSnapshot|undefined};squadrons:Squadron[]; assets:Asset[]; playerAssets:Asset[]; mappedAreas:Point[]; terrain?:TerrainMap; discoveredBoundaries?:BoundarySegment[]; presentationBounds?:WorldBounds; planningBounds?:WorldBounds; friendlyTerritory?:FriendlyTerritory; selectedId:string; followId?:string; focusPoint?:Point; focusRequestKey?:number; focusZoom?:number; focusedDebriefEvent?:string; onDebriefFocus?:DebriefFocus; placementId:string; positionedPlacementIds?:string[]; showDefenseCoverage?:boolean; groundAssetsProjected?:boolean; onPlacementSelect?:(id:string)=>void; planningBaseId?:string; executionBaseId?:string; planningRecoveryFieldId?:string; plannedFormationIds?:string[]; routeOrigin?:Point; editingReturn?:boolean; recoveryRoute?:Point[]; onReturnWaypoints?:(waypoints:Point[])=>boolean|void; routePlanningEnabled?:boolean; lockedPlan?:boolean; showMissionPreview?:boolean;  selectingGroundTarget?:boolean; onGroundTargetSelect?:(id:string)=>void; selectedAssetId?:string; inspectedFlightId?:string; onAssetInspect?:(id:string)=>void; onFlightInspect?:(id:string)=>void; escortPreview?:{targetId:string}; phase:Phase; progress:number; activeEvent?:CombatEvent; executionResult?:RoundResult; packageReview?:boolean; economySelectionId?:string; showResupplyAircraft?:boolean; resupplyRepairIds?:ReadonlySet<string>; onPlanningBaseSelect?:(id:string)=>void; onPlanningFormationSelect?:(id:string)=>void; protectRadii?:readonly number[]; onPlanningProtectRing?:(point:Point,radius:number)=>boolean; onPlanningRecoverySelect?:(id:string)=>void; onExecutionBaseSelect?:(id:string)=>void; onEconomySelect?:(id:string)=>void; onEconomyFormationSelect?:(id:string)=>void; construction?:{kind:ConstructibleAssetKind;placement?:Point;isValid:(point:Point)=>boolean;onStage:(point:Point)=>void}; isPlacementValid?:(point:Point)=>boolean; onRoute:(route:Point[])=>boolean|void; onPlace:(id:string,position:Point)=>void}
+export interface BattlefieldProps {cameraMemory?:{current:CameraPoseSnapshot|undefined};squadrons:Squadron[]; assets:Asset[]; playerAssets:Asset[]; mappedAreas:Point[]; terrain?:TerrainMap; discoveredBoundaries?:BoundarySegment[]; presentationBounds?:WorldBounds; planningBounds?:WorldBounds; friendlyTerritory?:FriendlyTerritory; selectedId:string; followId?:string; focusPoint?:Point; focusRequestKey?:number; focusZoom?:number; focusedDebriefEvent?:string; onDebriefFocus?:DebriefFocus; placementId:string; aaaPlacement?:{isValid:(point:Point)=>boolean;onStage:(point:Point)=>void}; aaaOrigin?:Point; aaaMovedId?:string; positionedPlacementIds?:string[]; showDefenseCoverage?:boolean; groundAssetsProjected?:boolean; onPlacementSelect?:(id:string)=>void; planningBaseId?:string; executionBaseId?:string; planningRecoveryFieldId?:string; plannedFormationIds?:string[]; routeOrigin?:Point; editingReturn?:boolean; recoveryRoute?:Point[]; onReturnWaypoints?:(waypoints:Point[])=>boolean|void; routePlanningEnabled?:boolean; lockedPlan?:boolean; showMissionPreview?:boolean;  selectingGroundTarget?:boolean; onGroundTargetSelect?:(id:string)=>void; selectedAssetId?:string; inspectedFlightId?:string; onAssetInspect?:(id:string)=>void; onFlightInspect?:(id:string)=>void; escortPreview?:{targetId:string}; phase:Phase; progress:number; activeEvent?:CombatEvent; executionResult?:RoundResult; packageReview?:boolean; economySelectionId?:string; showResupplyAircraft?:boolean; resupplyRepairIds?:ReadonlySet<string>; onPlanningBaseSelect?:(id:string)=>void; onPlanningFormationSelect?:(id:string)=>void; protectRadii?:readonly number[]; onPlanningProtectRing?:(point:Point,radius:number)=>boolean; onPlanningRecoverySelect?:(id:string)=>void; onExecutionBaseSelect?:(id:string)=>void; onEconomySelect?:(id:string)=>void; onEconomyFormationSelect?:(id:string)=>void; construction?:{kind:ConstructibleAssetKind;placement?:Point;isValid:(point:Point)=>boolean;onStage:(point:Point)=>void}; isPlacementValid?:(point:Point)=>boolean; onRoute:(route:Point[])=>boolean|void; onPlace:(id:string,position:Point)=>void}
 type BattlefieldSceneProps=BattlefieldProps&{poseMemory:{current:CameraPoseSnapshot|undefined}}
-function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,presentationBounds,planningBounds,friendlyTerritory,selectedId,followId,focusPoint,focusRequestKey,focusZoom,focusedDebriefEvent,onDebriefFocus,placementId,positionedPlacementIds,showDefenseCoverage=true,groundAssetsProjected=false,onPlacementSelect,planningBaseId,executionBaseId,planningRecoveryFieldId,plannedFormationIds=[],routeOrigin,editingReturn=false,recoveryRoute,onReturnWaypoints,routePlanningEnabled=false,lockedPlan=false,showMissionPreview=false,selectingGroundTarget=false,onGroundTargetSelect,selectedAssetId,inspectedFlightId,onAssetInspect,onFlightInspect,escortPreview,phase,progress,activeEvent,executionResult,packageReview,economySelectionId,showResupplyAircraft=false,resupplyRepairIds,onPlanningBaseSelect,onPlanningFormationSelect,protectRadii,onPlanningProtectRing,onPlanningRecoverySelect,onExecutionBaseSelect,onEconomySelect,onEconomyFormationSelect,construction,isPlacementValid,onRoute,onPlace,poseMemory}:BattlefieldSceneProps){
+function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,presentationBounds,planningBounds,friendlyTerritory,selectedId,followId,focusPoint,focusRequestKey,focusZoom,focusedDebriefEvent,onDebriefFocus,placementId,aaaPlacement,aaaOrigin,aaaMovedId,positionedPlacementIds,showDefenseCoverage=true,groundAssetsProjected=false,onPlacementSelect,planningBaseId,executionBaseId,planningRecoveryFieldId,plannedFormationIds=[],routeOrigin,editingReturn=false,recoveryRoute,onReturnWaypoints,routePlanningEnabled=false,lockedPlan=false,showMissionPreview=false,selectingGroundTarget=false,onGroundTargetSelect,selectedAssetId,inspectedFlightId,onAssetInspect,onFlightInspect,escortPreview,phase,progress,activeEvent,executionResult,packageReview,economySelectionId,showResupplyAircraft=false,resupplyRepairIds,onPlanningBaseSelect,onPlanningFormationSelect,protectRadii,onPlanningProtectRing,onPlanningRecoverySelect,onExecutionBaseSelect,onEconomySelect,onEconomyFormationSelect,construction,isPlacementValid,onRoute,onPlace,poseMemory}:BattlefieldSceneProps){
   const selected=squadrons.find(s=>s.id===selectedId)!
   const playerBase=playerAssets.find(a=>a.kind==='base')?.position??[-7.8,11.2]
   const resolvedTerritory=useMemo<FriendlyTerritory>(()=>friendlyTerritory??{center:playerBase,radius:4.5},[friendlyTerritory,playerBase[0],playerBase[1]])
@@ -620,7 +622,7 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
   const resolvedPresentationBounds=useMemo(()=>debriefSites.length?expandBounds(resolvedPlanningBounds,6):presentationBounds??expandBounds(resolvedPlanningBounds,6),[presentationBounds,resolvedPlanningBounds,debriefSites])
   const presentationCenter=boundsCenter(resolvedPresentationBounds)
   const reliefGeometry=useTerrainRelief(resolvedPresentationBounds,terrain)
-  const placementValidator=phase==='deploy'?isPlacementValid:phase==='adapt'?construction?.isValid:undefined
+  const placementValidator=phase==='deploy'?isPlacementValid:phase==='adapt'?construction?.isValid:aaaPlacement?.isValid
   const placement=playerAssets.find(a=>a.id===placementId)
   const [constructionHover,setConstructionHover]=useState<Point>()
   const [activeWaypoint,setActiveWaypoint]=useState<number>()
@@ -666,8 +668,8 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
   const detectedEnemyIds=new Set(hostileProjections.keys())
   const knownEnemyAssetIds=new Set(assets.filter(asset=>!asset.hidden&&asset.intel==='confirmed').map(asset=>asset.id))
   const strikeTarget=assets.find(asset=>asset.id===selected.strikeTargetId&&asset.intel==='confirmed'&&!asset.hidden&&asset.health>0)
-  const assignedStrike=phase==='plan'&&showMissionPreview&&selected.mission==='base-strike'?strikeTarget:undefined
-  const assignedBombingTargets=phase==='plan'&&showMissionPreview&&selected.mission==='bomb'?(selected.bombingTargets??[]).flatMap((assignment,index)=>{const asset=assets.find(item=>item.id===assignment.targetId&&item.intel==='confirmed'&&!item.hidden&&item.health>0);return asset?[{assignment,index,asset}]:[]}):[]
+  const assignedStrike=phase==='plan'&&showMissionPreview&&selected.mission==='base-strike'&&strikeTarget?enemyAssetAtReport(strikeTarget):undefined
+  const assignedBombingTargets=phase==='plan'&&showMissionPreview&&selected.mission==='bomb'?(selected.bombingTargets??[]).flatMap((assignment,index)=>{const asset=assets.find(item=>item.id===assignment.targetId&&item.intel==='confirmed'&&!item.hidden&&item.health>0);return asset?[{assignment,index,asset:enemyAssetAtReport(asset)}]:[]}):[]
   const enemyVisibleFor=(ids:string[])=>ids.filter(id=>id.startsWith('red-')).every(id=>detectedEnemyIds.has(id))
   const hostileFlightIds=new Set(executionResult?.enemyFlights.map(flight=>flight.id))
   const visibleWeaponEndpoint=(id:string)=>!hostileFlightIds.has(id)||detectedEnemyIds.has(id)||knownEnemyAssetIds.has(id)
@@ -686,10 +688,10 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
   },[friendlyProjections,phase,squadrons])
   const projectedPlayerAssets=playerAssets.map(asset=>executing&&!groundAssetsProjected?projectGroundAssetAt(asset,executionResult,seconds):asset)
   const displayedPlayerAssets=projectedPlayerAssets.filter(asset=>asset.health>0)
-  const visibleEnemyAssets=assets.map(asset=>{
-    const timed=executing&&!groundAssetsProjected?projectGroundAssetAt(asset,executionResult,seconds):asset
-    return observedAssetIds.has(asset.id)&&timed.intel==='unknown'?{...timed,intel:'probable' as const,confidence:70,hidden:false}:timed
-  }).filter(asset=>!asset.hidden&&asset.intel!=='unknown').map(reportedEnemyAsset)
+  const visibleEnemyAssets=assets.flatMap(asset=>{
+    const site=projectEnemyGroundSite(asset,executing&&!groundAssetsProjected?executionResult:undefined,seconds,observedAssetIds.has(asset.id))
+    return site?[reportedEnemyAsset(site)]:[]
+  })
   const displayedEnemyAssets=visibleEnemyAssets.filter(asset=>asset.health>0)
   const groundDamage=executionResult&&(executing||phase==='debrief')
     ? groundDamageAt([...playerAssets,...visibleEnemyAssets],executionResult.combatSequences,executing?seconds:executionResult.duration)
@@ -713,7 +715,7 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
   const selectedRadars=friendlyProfiles.find(({asset})=>asset.id===selectedDefenseId)?.profile?.radarLinks??[]
   const defenseOverlays=phase==='debrief'?[]:friendlyProfiles.map(({asset,profile})=>{
     const samPreview=previewSamRadars.some(radar=>radar.id===asset.id)
-    const show=showDefenseCoverage||phase==='deploy'||asset.id===selectedDefenseId||samPreview||selectedRadars.some(radar=>radar.id===asset.id)
+    const show=showDefenseCoverage||phase==='deploy'||asset.id===selectedDefenseId||asset.id===aaaMovedId||samPreview||selectedRadars.some(radar=>radar.id===asset.id)
     if(!show)return null
     if(profile)return <BatteryCoverage key={asset.id} asset={asset} profile={profile}/>
     return asset.kind==='radar'&&isOperationalSite(asset)?<RadarCoverage key={asset.id} asset={asset} samGuidance={samRadarIds.has(asset.id)} samPreview={samPreview}/>:null
@@ -780,6 +782,11 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
       onPlace(placementId,snapToHex(mapPoint(e)))
       return
     }
+    if(aaaPlacement){
+      e.stopPropagation()
+      aaaPlacement.onStage(snapToHex(mapPoint(e)))
+      return
+    }
     if(phase!=='plan'||!routePlanningEnabled||!roleEditsWaypoints)return
     e.stopPropagation()
     const point=mapPoint(e)
@@ -813,8 +820,11 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
     <directionalLight position={[-7,8,5]} color="#ffe8c6" intensity={2.5} castShadow shadow-mapSize={[1024,1024]} shadow-autoUpdate={phase!=='execute'} shadow-needsUpdate/>
     <TerrainRelief geometry={reliefGeometry}/>
     <FogOfWar geometry={reliefGeometry} mappedAreas={mappedAreas} observations={liveMapObservations} presentationBounds={resolvedPresentationBounds} friendlyTerritory={resolvedTerritory}/>
-    {placementValidator?<HexOverlay bounds={resolvedPlanningBounds} isValid={placementValidator} color={phase==='adapt'?'#7ceaf0':'#d9dbc0'} opacity={phase==='adapt'?.42:.2}/>:null}
+    {placementValidator?<HexOverlay bounds={resolvedPlanningBounds} isValid={placementValidator} color={phase==='deploy'?'#d9dbc0':'#7ceaf0'} opacity={phase==='deploy'?.2:.42}/>:null}
     <TerritoryOverlay territory={executing?friendlyTerritoryForAssets(resolvedTerritory,displayedPlayerAssets):resolvedTerritory} showFobPlacementReach={phase==='adapt'&&construction?.kind==='fob'}/>{phase==='deploy'&&placement?<PlacementHex position={placement.position} placed={positionedPlacementIds?.includes(placement.id)??false}/>:null}{construction&&constructionPoint?<ConstructionPlacementGhost kind={construction.kind} position={constructionPoint} valid={construction.isValid(constructionPoint)}/>:null}
+    {aaaOrigin?<group position={to3(aaaOrigin,.17)}>
+      <Ring radius={.54} color="#a9eee9" opacity={.48} dashed lineWidth={1.5}/>
+    </group>:null}
     {defenseOverlays}
     {inspectedEnemyDefense?<SurveyedCoverage asset={inspectedEnemyDefense}/>:null}
     {previewBattery?.kind==='radar'?<RadarCoverage asset={previewBattery} samGuidance={false} samPreview={false}/>:null}
@@ -823,7 +833,7 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
     {protectHintPoint&&(!usingTouch||!protectPreview||protectPreview.atLimit)?<Billboard position={to3(protectHintPoint,.82)} follow lockZ={false}><Text fontSize={.29} color="#bafff7" anchorX="center" anchorY="bottom" outlineWidth={.02} outlineColor="#142a28">{protectHint}</Text></Billboard>:null}
     {assignedStrike?<StrikeReleasePreview center={assignedStrike.position}/>:null}
     {assignedBombingTargets.map(({assignment,index,asset})=><StrikeReleasePreview key={`bomb-release-${assignment.targetId}`} center={asset.position} range={groundAttackProfile(selected).releaseRange} label={`BOMB RELEASE ${index+1} · ${groundAttackProfile(selected).releaseRange} UNITS`}/>)}
-    {displayedPlayerAssets.map(a=>{const chosen=a.id===selectedAssetId||phase==='deploy'&&a.id===placementId||phase==='plan'&&a.id===planningBaseId||phase==='execute'&&a.id===executionBaseId||phase==='adapt'&&a.id===economySelectionId;return a.kind==='base'||a.kind==='fob'||a.kind==='decoy'?<Runway key={a.id} asset={a} selected={chosen} onSelect={()=>selectFriendlyAsset(a)}/>:<Defense key={a.id} asset={a} executing={executing} enemy={false} selected={chosen} missiles={samStatusForPhase(a.id,phase,executionResult?.weaponEffects,seconds,a).remaining} onSelect={()=>selectFriendlyAsset(a)}/>})}
+    {displayedPlayerAssets.map(a=>{const chosen=a.id===selectedAssetId||phase==='deploy'&&a.id===placementId||phase==='plan'&&a.id===planningBaseId||phase==='execute'&&a.id===executionBaseId||phase==='adapt'&&a.id===economySelectionId;return a.kind==='base'||a.kind==='fob'||a.kind==='decoy'?<Runway key={a.id} asset={a} selected={chosen} onSelect={()=>selectFriendlyAsset(a)}/>:<Defense key={a.id} asset={a} executing={executing} enemy={false} selected={chosen} slide={phase==='plan'&&!lockedPlan&&a.kind==='aaa'} missiles={samStatusForPhase(a.id,phase,executionResult?.weaponEffects,seconds,a).remaining} onSelect={()=>selectFriendlyAsset(a)}/>})}
     {phase==='plan'||phase==='adapt'&&showResupplyAircraft ? <AirfieldAircraft key={phase}
       assets={playerAssets} squadrons={squadrons} selectedId={phase==='adapt'?economySelectionId:lockedPlan||routePlanningEnabled?selectedId:undefined}
       plannedIds={plannedFormationIds} repairIds={resupplyRepairIds} mode={phase==='adapt'?'service':lockedPlan?'review':'plan'}
@@ -841,6 +851,7 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
         color:enemy?asset.intel==='confirmed'?hostile:amber:friendly,
         selected:asset.id===selectedAssetId||phase==='deploy'&&asset.id===placementId,
         assigned:strikeAssigned||bombIndex>=0,
+        slide:!enemy&&asset.kind==='aaa'&&phase==='plan'&&!lockedPlan,
         belowBadge:!enemy&&(phase==='plan'||phase==='adapt'&&showResupplyAircraft),
         onSelect:()=>enemy?selectEnemyAsset(asset):selectFriendlyAsset(asset),
       }]
@@ -863,7 +874,11 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
       seconds>=sequence.start&&seconds<=sequence.end+(sequence.kind==='dogfight'?.7:0)&&enemyVisibleFor(sequence.participantIds)
     ).map(sequence=><ActiveSequenceVisual key={sequence.id} sequence={sequence} seconds={seconds} sceneClock={sceneClock} result={executionResult}/>):null}
     {phase==='execute'?(executionResult?.activeDogfights??[]).filter(item=>enemyVisibleFor(item.participantIds)&&!(executionResult?.combatSequences??[]).some(sequence=>sequence.id===item.id)).map(item=><ActiveDogfightVisual key={item.id} engagement={item}/>):null}
-    {phase==='execute'?replayWeaponEffects.flatMap(effect=>{
+    {phase==='execute'?replayWeaponEffects.flatMap(rawEffect=>{
+      const site=rawEffect.kind==='aaa'&&!groundAssetsProjected?assets.find(asset=>asset.id===rawEffect.sourceId):undefined
+      const hiddenSource=site?.lastObservedPosition&&!sameSitePosition(site.lastObservedPosition,site.position)
+        &&!observedGroundSiteIdsAt(executionResult,rawEffect.start).has(site.id)
+      const effect=hiddenSource?{...rawEffect,sourceId:'hostile-aircraft',from:rawEffect.to}:rawEffect
       if(!weaponVisibleAt(effect,sceneClock.time)||!visibleWeaponEndpoint(effect.sourceId))return []
       const targetAuthorized=visibleWeaponEndpoint(effect.targetId)
       const launchOnly=effect.launchOnly||(!targetAuthorized&&effect.kind==='aaa'&&playerAssets.some(asset=>asset.id===effect.sourceId))
@@ -872,7 +887,7 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
       const display=weaponDisplay(effect,launchOnly)
       if(display==='impact'&&(effect.kind==='bomb'||effect.kind==='air-to-ground-missile'))return []
       const targetTrack=display==='full'&&(effect.kind==='sam'||effect.kind==='aaa')?unitTrackFor(executionResult,effect.targetId):undefined
-      const hostileSource=hostileFlightIds.has(effect.sourceId)||assets.some(asset=>asset.id===effect.sourceId)
+      const hostileSource=hostileFlightIds.has(effect.sourceId)||assets.some(asset=>asset.id===rawEffect.sourceId)||effect.sourceId==='hostile-aircraft'
       return <WeaponEffectVisual key={effect.id} effect={effect} seconds={seconds} sceneClock={sceneClock} targetTrack={targetTrack} targetContactStart={targetProjection?.visibleSince} display={display} hostile={hostileSource}/>
     }):null}
     {scorchedSites.map(site=><GroundScorch key={site.id} site={site}/>)}
