@@ -192,7 +192,7 @@ describe('invite-only online campaign API', () => {
     expect(guest.view.joined).toBe(true)
   })
 
-  it('locks one private AAA move and applies it once when both ground-only packages lock', async () => {
+  it.each(['local', 'forward'] as const)('locks a private %s AAA move and applies it once when both ground-only packages lock', async (kind) => {
     const { request, store } = fixture()
     const host = await fetchEntry(request('matches', { token: hostToken }))
     await fetchEntry(request('join', { token: guestToken, invite: host.invite }))
@@ -203,7 +203,8 @@ describe('invite-only online campaign API', () => {
       const [dx, dz] = axialToPoint(q, r)
       return snapToHex([x + dx, z + dz])
     }
-    const original = hex(0, 2), position = hex(1, 1)
+    const direction = x < 0 ? 1 : -1
+    const original = hex(0, 2), position = kind === 'forward' ? hex(6 * direction, 0) : hex(1, 1)
     for (const seat of game.seats) {
       seat.match.phase = 'plan'
       seat.match.round = 2
@@ -211,7 +212,11 @@ describe('invite-only online campaign API', () => {
       seat.match.playerAssets = seat.match.playerAssets.filter(asset => asset.kind === 'base' || asset.kind === 'aaa')
       seat.match.world.terrain = undefined
     }
-    owner.match.playerAssets.find(asset => asset.kind === 'base')!.position = hex(0, 0)
+    const home = owner.match.playerAssets.find(asset => asset.kind === 'base')!
+    home.position = hex(0, 0)
+    const forward = { ...home, id: 'p-fob', kind: 'fob' as const, position: hex(4 * direction, 0),
+      operational: false, capacity: 2, basedFormationIds: [] }
+    if (kind === 'forward') owner.match.playerAssets.push(forward)
     const battery = owner.match.playerAssets.find(asset => asset.kind === 'aaa')!
     Object.assign(battery, { position: original, health: 62, upgrades: ['aaa-range'] })
     opponent.match.enemyAssets = [{ ...battery, id: 'opponent:p-aaa', observedRound: 1 }]
@@ -224,6 +229,11 @@ describe('invite-only online campaign API', () => {
     expect((await send(1, owner.revision, { ...action, aaaMove: [action.aaaMove, action.aaaMove] }, hostToken)).status).toBe(400)
     expect((await send(2, owner.revision, { ...action, aaaMove: { assetId: 'p-base', position } }, hostToken)).status).toBe(400)
 
+    if (kind === 'forward') {
+      expect((await send(5, owner.revision, action, hostToken)).status).toBe(400)
+      forward.operational = true
+      expect(await store.replace(game, game.version)).toBe(true)
+    }
     const locked = await fetchEntry(send(3, owner.revision, action, hostToken))
     expect(locked.view.locked).toBe(true)
     expect(locked.view.match.aaaMove).toEqual(action.aaaMove)

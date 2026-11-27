@@ -1,7 +1,8 @@
 import { isOperationalSite } from './equipmentRules'
-import { axialToPoint, snapToHex } from './hex'
+import { axialToPoint, HEX_ROW, snapToHex } from './hex'
 import { constructionPlacementValidator } from './sideEconomy'
 import { sidePlanningContext, type SidePlanningContext } from './sideContext'
+import { friendlyTerritoryForAssets, territoryRegions } from './territory'
 import type { AaaMove, Asset, MatchState, Point } from './types'
 
 export const AAA_MOVE_RANGE = 2
@@ -11,11 +12,19 @@ export function canMoveAaa(asset: Asset, phase: MatchState['phase'], round: numb
   return phase === 'plan' && round > 1 && asset.kind === 'aaa' && isOperationalSite(asset)
 }
 
+function aaaMoveAreas(context: SidePlanningContext, battery: Asset) {
+  const territory = friendlyTerritoryForAssets(context.territory, context.assets)
+  const forwardFields = territoryRegions(territory).filter(region =>
+    region.kind === 'fob' && distance(battery.position, region.center) > region.radius + 1e-7)
+  return [{ center: battery.position, radius: AAA_MOVE_RANGE + .001 }, ...forwardFields]
+}
+
 export function aaaDestinationValidator(context: SidePlanningContext, assetId: string) {
   const battery = context.assets.find(asset => asset.id === assetId)
   if (!battery || !canMoveAaa(battery, context.phase, context.round)) {
     return () => 'Choose an operational AAA battery from round two onward.'
   }
+  const areas = aaaMoveAreas(context, battery)
   const placement = constructionPlacementValidator({
     ...context, assets: context.assets.filter(asset => asset.id !== assetId),
   }, 'aaa')
@@ -23,26 +32,32 @@ export function aaaDestinationValidator(context: SidePlanningContext, assetId: s
     if (!Number.isFinite(point[0]) || !Number.isFinite(point[1]) || distance(snapToHex(point), point) > .001) {
       return 'Choose a highlighted map hex.'
     }
-    const gap = distance(point, battery.position)
-    if (gap <= .001 || gap > AAA_MOVE_RANGE + .001) return 'Choose a different hex within 2 map units.'
+    if (distance(point, battery.position) <= .001) return 'Choose a different hex.'
+    if (!areas.some(area => distance(point, area.center) <= area.radius + 1e-7)) {
+      return 'Choose a hex within 2 map units or at another operational forward airfield.'
+    }
     return placement(point).reason
   }
 }
 
 export function legalAaaDestinations(context: SidePlanningContext, assetId: string): Point[] {
   const battery = context.assets.find(asset => asset.id === assetId)
-  if (!battery) return []
-  const [x, z] = snapToHex(battery.position)
+  if (!battery || !canMoveAaa(battery, context.phase, context.round)) return []
   const validate = aaaDestinationValidator(context, assetId)
-  const destinations: Point[] = []
-  for (let q = -2; q <= 2; q++) {
-    for (let r = -2; r <= 2; r++) {
-      const [dx, dz] = axialToPoint(q, r)
-      const point = snapToHex([x + dx, z + dz])
-      if (!validate(point)) destinations.push(point)
+  const destinations = new Map<string, Point>()
+  for (const area of aaaMoveAreas(context, battery)) {
+    const [x, z] = snapToHex(area.center)
+    const steps = Math.ceil(area.radius / HEX_ROW) + 1
+    for (let q = -steps; q <= steps; q++) {
+      for (let r = -steps; r <= steps; r++) {
+        const [dx, dz] = axialToPoint(q, r)
+        const point = snapToHex([x + dx, z + dz])
+        const key = point.join(',')
+        if (!destinations.has(key) && !validate(point)) destinations.set(key, point)
+      }
     }
   }
-  return destinations
+  return [...destinations.values()]
 }
 
 export function moveAaa(assets: Asset[], move: AaaMove | undefined) {

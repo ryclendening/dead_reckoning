@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateAaaMove } from './aaaRelocation'
+import { legalAaaDestinations, validateAaaMove } from './aaaRelocation'
 import { groundStrikeTargets } from './campaign'
 import { planAaaMove } from './cpu/placement'
 import { prepareCpuRound } from './cpu/planner'
@@ -12,7 +12,9 @@ import { axialToPoint } from './hex'
 import { resolveOnlineRound } from './onlineSimulation'
 import { normalizeMatch } from './persistence'
 import { validateBomberOrderForPlayer, validateGroundStrikeOrder } from './routeTemplates'
-import type { MatchState, Point, Squadron } from './types'
+import { sidePlanningContext } from './sideContext'
+import { FOB_TERRITORY_RADIUS } from './territory'
+import type { Asset, MatchState, Point, Squadron } from './types'
 
 const home: Point = [0, 0]
 const oldPosition = axialToPoint(0, 2)
@@ -49,6 +51,52 @@ describe('AAA relocation', () => {
     }] }, move)).toMatch(/TOO CLOSE/)
     expect(validateAaaMove({ ...state, playerAssets: state.playerAssets.map(asset =>
       asset.kind === 'aaa' ? { ...asset, operational: false } : asset) }, move)).toBeDefined()
+  })
+
+  it('transfers the existing battery to another operational forward airfield beyond local move range', () => {
+    const state = fixture()
+    const east: Asset = { ...state.playerAssets[0], kind: 'fob', id: 'east-fob', position: axialToPoint(5, 0),
+      operational: true, capacity: 2, basedFormationIds: [] }
+    const west: Asset = { ...east, id: 'west-fob', position: axialToPoint(-5, 0) }
+    const forward = { ...move, position: axialToPoint(7, 0) }
+    expect(validateAaaMove(state, forward)).toBeDefined()
+
+    state.playerAssets.push(east, west)
+    expect(legalAaaDestinations(sidePlanningContext(state, 'player'), move.assetId)).toContainEqual(forward.position)
+    expect(validateAaaMove(state, forward)).toBeUndefined()
+    expect(validateAaaMove(state, { ...move, position: east.position })).toMatch(/TOO CLOSE/)
+    expect(validateAaaMove(state, { ...move, position: axialToPoint(8, 0) })).toBeDefined()
+
+    const committed = { ...state, aaaMove: forward }
+    expect(normalizeMatch(JSON.parse(JSON.stringify(committed))).aaaMove).toEqual(forward)
+    const settled = applyRound(committed, resolveRound(committed))
+    expect(settled.playerAssets.find(asset => asset.id === move.assetId)).toMatchObject({
+      position: forward.position, health: 77, upgrades: ['aaa-range'],
+    })
+    const nextPlan: MatchState = { ...settled, phase: 'plan', round: 3 }
+    expect(validateAaaMove(nextPlan, { ...move, position: axialToPoint(3, 0) })).toBeDefined()
+    expect(validateAaaMove(nextPlan, { ...move, position: axialToPoint(-7, 0) })).toBeUndefined()
+
+    east.operational = false
+    expect(validateAaaMove(state, forward)).toBeDefined()
+    expect(legalAaaDestinations(sidePlanningContext(state, 'player'), move.assetId)).not.toContainEqual(forward.position)
+  })
+
+  it('uses a witnessed approach to defend an operational forward airfield with transferred AAA', () => {
+    const state = fixture()
+    state.playerAssets[0] = { ...state.playerAssets[0], position: [-13, -10] }
+    state.world.friendlyTerritory = { center: [-13, -10], radius: 4.5 }
+    const enemyBattery = { ...state.playerAssets[1], id: 'cpu-aaa', position: axialToPoint(-2, 0) }
+    const forward: Asset = { ...state.enemyAssets[0], kind: 'fob', id: 'cpu-fob', position: axialToPoint(-5, 10),
+      operational: true, capacity: 2, basedFormationIds: [] }
+    state.enemyAssets = [{ ...state.enemyAssets[0], position: home }, enemyBattery, forward]
+    state.cpu!.traffic = [{ role: 'bomber', position: [0, 17.7], observedRound: 1, bearing: Math.PI / 2 }]
+    const transfer = planAaaMove(cpuPlanningView(state)!)!
+    expect(transfer.assetId).toBe(enemyBattery.id)
+    expect(Math.hypot(transfer.position[0]-forward.position[0],transfer.position[1]-forward.position[1]))
+      .toBeLessThanOrEqual(FOB_TERRITORY_RADIUS)
+    forward.operational = false
+    expect(planAaaMove(cpuPlanningView(state)!)).toBeUndefined()
   })
 
   it('restores a pending move, applies it at launch, and settles once without spending or creating a site', () => {

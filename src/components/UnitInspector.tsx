@@ -26,7 +26,7 @@ interface AssetInspectorProps {
   enemy?: boolean
   onClose: () => void
   onUpgrades?: () => void
-  aaaMove?: { placing: boolean; staged: boolean; hasDestinations: boolean; onAction: () => void }
+  aaaMove?: { placing: boolean; staged: boolean; placementHint: string; onAction: () => void }
 }
 
 function siteReadout({ asset, sites = [], phase, result, seconds, enemy }: AssetInspectorProps): string {
@@ -76,7 +76,7 @@ export function AssetInspector(props: AssetInspectorProps) {
   if (!data) return null
   const locationDate = enemy && asset.kind==='aaa' && asset.intel==='confirmed'
     ? asset.observedRound ? `Last confirmed R${asset.observedRound}` : 'Last known position' : undefined
-  const summary = aaaMove?.placing ? aaaMove.hasDestinations ? 'Choose a highlighted hex' : 'No legal hex within 2 units'
+  const summary = aaaMove?.placing ? aaaMove.placementHint
     : aaaMove?.staged ? 'Relocation queued'
     : siteReadout(props)
   return <aside className="site-readout" data-enemy={Boolean(enemy)} aria-label="Selected ground site">

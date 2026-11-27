@@ -109,13 +109,18 @@ export function legalPlacements(view: CpuPlanningView, kind: ConstructibleAssetK
   return [...candidates.values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1])
 }
 export function planAaaMove(view: CpuPlanningView): AaaMove | undefined {
-  const traffic = view.cpu.traffic.filter(contact => contact.observedRound === view.round - 1 && distance(contact.position, view.home) < 14)
+  const traffic = view.cpu.traffic.filter(contact => contact.observedRound === view.round - 1)
   const reconTracks = new Set(traffic.filter(contact => contact.role === 'recon').map(contact => contact.trackId).filter(Boolean))
-  const bearings = new Set(traffic.filter(contact => contact.role !== 'recon' && !reconTracks.has(contact.trackId))
-    .map(contact => contact.bearing ?? Math.atan2(contact.position[1] - view.home[1], contact.position[0] - view.home[0])))
-  if (!bearings.size) return
-  // Compare an observed approach and its flanks for a close pass to the home airfield.
-  const routes = [...bearings].flatMap(bearing => [-.2, 0, .2].map(spread => radialRoute(view.home, bearing + spread, [11, 2])))
+  const threats = traffic.filter(contact => contact.role !== 'recon' && !reconTracks.has(contact.trackId))
+  // Compare observed approach sectors for each operating airfield, including forward fields.
+  const routes = view.assets.filter(isOperationalAirfield).flatMap(field => {
+    const radius = field.kind === 'base' ? 14 : 8
+    const bearings = new Set(threats.filter(contact => distance(contact.position, field.position) < radius)
+      .map(contact => field.kind === 'base' && contact.bearing !== undefined ? contact.bearing
+        : Math.atan2(contact.position[1] - field.position[1], contact.position[0] - field.position[0])))
+    return [...bearings].flatMap(bearing => [-.2, 0, .2].map(spread => radialRoute(field.position, bearing + spread, [11, 2])))
+  })
+  if (!routes.length) return
   const end = 9 / FLIGHT_SPEED.bomber
   const score = (site: DefenseSite) => {
     const profile = effectiveDefenseProfile(site, view.assets)

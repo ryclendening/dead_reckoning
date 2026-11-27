@@ -29,7 +29,7 @@ import { normalizeMatch } from './game/persistence'
 import { planBombingTarget, removeBombingTarget } from './game/groundStrikePlanning'
 import { approachWaypoints, mapProtectOrder, mapProtectRadii, mapStrikeOrder, resetMapOrder } from './game/mapPlanning'
 import { isDefenseSite } from './game/defenseIntel'
-import { canMoveAaa, legalAaaDestinations, moveAaa, validateAaaMove } from './game/aaaRelocation'
+import { AAA_MOVE_RANGE, canMoveAaa, legalAaaDestinations, moveAaa, validateAaaMove } from './game/aaaRelocation'
 import { sidePlanningContext } from './game/sideContext'
 import { aircraftInspectionAt } from './game/unitCards'
 import { debriefMapSites } from './game/debriefMap'
@@ -661,8 +661,9 @@ export default function App(){
     setMatch(current=>({...current,selectedId:id,squadrons:reviewedIds.has(id)?current.squadrons:current.squadrons.map(s=>s.id===id?resetMapOrder(s,launch):s)}))
   }
   const selectPlanningBase=(id:string)=>{
-    setMovingBatteryId(undefined)
-    if(isPlanReadOnly()||!planningBaseGroups.some(group=>group.base.id===id))return
+    const field=planningBaseGroups.find(group=>group.base.id===id)?.base
+    if(isPlanReadOnly()||!field)return
+    if(movingBatteryId){focusMapPoint(field.position);return}
     setPlanningBaseId(id);setPlanningStep('idle');setRouteNotice(undefined)
   }
   const editAaaMove=inspectedAsset&&!inspectingEnemy&&!waitingOnPlan
@@ -670,7 +671,9 @@ export default function App(){
     ? {
         placing: movingBatteryId===inspectedAsset.id,
         staged: aaaMove?.assetId===inspectedAsset.id,
-        hasDestinations: Boolean(aaaDestinations?.length),
+        placementHint: aaaDestinations?.some(point=>pointDistance(point,inspectedAsset.position)>AAA_MOVE_RANGE+.001)
+          ? 'Pick a local or forward hex'
+          : aaaDestinations?.length ? 'Choose a highlighted hex' : 'No legal destination',
         onAction: ()=>{
           if(isPlanReadOnly())return
           if(aaaMove)setMatch(current=>({...current,aaaMove:undefined}))
