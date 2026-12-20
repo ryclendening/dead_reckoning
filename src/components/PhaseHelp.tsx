@@ -28,7 +28,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
       ['Ground targets', 'Tap a confirmed enemy site to finish a fighter’s approach as Ground Strike. Drag S inside the marked release circle to adjust. Bombers take up to three targets in tap order. Tap a selected site again to remove it.'],
       ['Recon and recovery', 'Recon flies the route you plot. Aggressive continues through threats. Passive returns when it sees a fighter or a SAM or AAA battery fires at it.'],
       ['Spot ground sites', `Recon spots sites within ${RECON_GROUND_OBSERVATION_RANGE} map units and can pick up an operating radar beyond its coverage. Fighters and bombers spot sites within ${FIXED_ASSET_OBSERVATION_RANGE} units.`],
-      ['Budget fuel', 'You can add up to five waypoints per leg. Outbound travel, the mission pattern, and the return all use fuel. Shorten a leg if a waypoint exceeds the budget.'],
+      ['Budget fuel', 'Fighters and recon can add five approach waypoints. Bombers have 12 outbound points including takeoff and releases. You can add five return waypoints. Outbound travel, the mission pattern, and the return all use fuel. Shorten a leg if a waypoint exceeds the budget.'],
       ['Choose where to land', 'Tap a friendly airfield on Return to change recovery while keeping the mission. Bombers return to their launch field on new orders.'],
     ],
     online: 'Lock orders to commit your plan. Execution starts when both players have locked.',

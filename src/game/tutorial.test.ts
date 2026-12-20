@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import { confirmedStrikeTarget, groundStrikeTargets } from './campaign'
+import { initialPlacementValidator, placeInitialAsset } from './campaignPlacement'
+import { confirmCampaignSetup, SETUP_REQUIRED_ASSET_IDS } from './campaignSetup'
+import { executeEconomyCommand, openAdaptPhaseImmediately } from './economy'
+import { applyRound, resolveRound } from './engine'
+import { distanceBetween, validateRecoveryPackage } from './forwardBasing'
+import { flightRangeFor } from './flightRules'
+import { axialToPoint } from './hex'
+import { mapStrikeOrder, resetMapOrder } from './mapPlanning'
+import { RECON_GROUND_OBSERVATION_RANGE } from './siteObservation'
+import { createTutorial, forwardSiteHint, TRAINING_SEARCH, tutorialDebrief, tutorialOrderReady, tutorialStrikeRound } from './tutorial'
+import type { MatchState, Point, Squadron } from './types'
+
+function deploy() {
+  const draft = createTutorial()
+  const placed = SETUP_REQUIRED_ASSET_IDS.reduce((state, id) =>
+    placeInitialAsset(state, id, draft.playerAssets.find(site => site.id === id)!.position), draft)
+  return confirmCampaignSetup(placed)
+}
+
+function fly(state: MatchState, order: Squadron) {
+  const plan = {
+    ...state,
+    squadrons: state.squadrons.map(s => s.id === order.id ? {
+      ...order, sortieOrdered: true, plannedRecoveryFieldId: order.plannedRecoveryFieldId ?? 'p-base',
+    } : { ...s, sortieOrdered: false }),
+  }
+  expect(tutorialOrderReady(plan, new Set([order.id]))).toBe(true)
+  expect(validateRecoveryPackage(plan, flightRangeFor, new Set([order.id])).valid).toBe(true)
+  expect(plan.cpu?.plan?.orders.every(s => !s.sortieOrdered)).toBe(true)
+  const result = resolveRound(plan)
+  expect(result.friendlyLosses).toBe(0)
+  return applyRound(plan, result)
+}
+
+function scout(plan: MatchState, point: Point) {
+  const raven = plan.squadrons.find(s => s.id === 'raven')!
+  const route = [raven.route[0], point]
+  return { ...raven, route, routeIngress: route, reconPosture: 'conservative' as const }
+}
+
+describe('two-round training mission', () => {
+  it('requires a confirmed recon waypoint in the marked zone without revealing a strike target', () => {
+    const plan = deploy()
+    expect(plan.phase).toBe('plan')
+    expect(groundStrikeTargets(plan)).toEqual([])
+    const base = plan.enemyAssets.find(site => site.kind === 'base')!
+    expect(distanceBetween(base.position, TRAINING_SEARCH.position) + TRAINING_SEARCH.radius).toBeLessThan(RECON_GROUND_OBSERVATION_RANGE)
+    const inside = scout(plan, TRAINING_SEARCH.position)
+    expect(tutorialOrderReady({ ...plan, squadrons: [inside] }, new Set())).toBe(false)
+    expect(tutorialOrderReady({ ...plan, squadrons: [inside] }, new Set(['viper']))).toBe(false)
+    expect(tutorialOrderReady({ ...plan, squadrons: [scout(plan, [0, 0])] }, new Set(['raven']))).toBe(false)
+  })
+
+  it('recovers real intel, builds on the surveyed route, strikes and lands forward', () => {
+    const plan = deploy()
+    const report = fly(plan, scout(plan, TRAINING_SEARCH.position))
+    const target = confirmedStrikeTarget(report)!
+    expect(target?.health).toBe(100)
+    expect(report.lastResult?.intelReports).toContainEqual(expect.objectContaining({ recovered: true, assetId: target.id }))
+    const store = openAdaptPhaseImmediately(report)
+    expect(tutorialDebrief(report)).toBe('resupply')
+    const placement = forwardSiteHint(store)!
+    const { center, radius } = store.world.friendlyTerritory
+    expect(distanceBetween(placement, center)).toBeGreaterThan(radius)
+    const built = executeEconomyCommand(store, { actionId: 'build-fob', target: { kind: 'campaign', id: 'campaign' }, placement })
+    const next = tutorialStrikeRound(built)
+    expect(next.round).toBe(2)
+    const forward = next.playerAssets.find(site => site.kind === 'fob')!
+    expect(forward.basedFormationIds).toEqual([])
+    const fighter = next.squadrons.find(s => s.id === 'viper')!
+    const order = mapStrikeOrder(next, resetMapOrder(fighter, fighter.route[0]), target.id)!
+    expect(tutorialOrderReady({ ...next, squadrons: [order] }, new Set())).toBe(false)
+    expect(tutorialOrderReady({ ...next, squadrons: [{ ...order, strikeTargetId: 'e-radar' }] }, new Set(['viper']))).toBe(false)
+    const done = fly(next, { ...order, plannedRecoveryFieldId: forward.id })
+    expect(done.lastResult?.enemyBaseDamage).toBe(40)
+    expect(tutorialDebrief(done)).toBe('finish')
+    expect(tutorialDebrief({ ...done, lastResult: { ...done.lastResult!, enemyBaseDamage: 0 } })).toBe('retry')
+    expect(done.playerAssets.find(site => site.id === forward.id)?.basedFormationIds).toContain(fighter.id)
+    expect(groundStrikeTargets(createTutorial())).toEqual([])
+  })
+
+  it('keeps the direct strike in reach from every legal starting runway hex', () => {
+    const draft = createTutorial()
+    const valid = initialPlacementValidator(draft, 'p-base')
+    const plan = deploy()
+    const next = tutorialStrikeRound(openAdaptPhaseImmediately(fly(plan, scout(plan, TRAINING_SEARCH.position))))
+    const fighter = next.squadrons.find(s => s.id === 'viper')!
+    const target = confirmedStrikeTarget(next)!
+    let tested = 0
+    for (let q = -10; q <= 10; q++) for (let r = -10; r <= 10; r++) {
+      const position = axialToPoint(q, r)
+      if (valid(position).length) continue
+      const playerAssets = next.playerAssets.map(site => site.kind === 'base' ? { ...site, position } : site)
+      expect(mapStrikeOrder({ ...next, playerAssets }, resetMapOrder(fighter, position), target.id)).toBeDefined()
+      tested++
+    }
+    expect(tested).toBeGreaterThan(1)
+  })
+
+  it('allows a direct strike when the player saves their cash', () => {
+    const plan = deploy()
+    const report = fly(plan, scout(plan, [TRAINING_SEARCH.position[0], TRAINING_SEARCH.position[1] + TRAINING_SEARCH.radius]))
+    const next = tutorialStrikeRound(openAdaptPhaseImmediately(report))
+    const fighter = next.squadrons.find(s => s.id === 'falcon')!
+    const order = mapStrikeOrder(next, fighter, confirmedStrikeTarget(next)!.id)!
+    expect(fly(next, order).enemyBaseHealth).toBe(60)
+  })
+})

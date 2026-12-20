@@ -154,3 +154,20 @@
   .campaign-menu fieldset { margin-block: 12px; }
   .menu-start, .difficulty-options label { min-height: 44px; }
 }
+.menu-tutorial {
+  display: inline-flex;
+  align-items: center;
+  gap: .5em;
+  min-height: 44px;
+  margin: 6px 0 -6px;
+  padding: 0;
+  color: var(--readout);
+  background: none;
+  border: none;
+  font: 650 clamp(15px, 1.25vw, 20px)/1.25 var(--ui);
+  text-shadow: inherit;
+  cursor: pointer;
+}
+.menu-tutorial svg { width: 1.4em; height: 1.4em; }
+.menu-tutorial:hover { color: var(--text); }
+.menu-tutorial + fieldset { margin-top: clamp(10px, 1.8dvh, 20px); }

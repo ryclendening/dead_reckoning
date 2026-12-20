@@ -1,6 +1,6 @@
 import { CAMPAIGN_ROUND_LIMIT } from '../game/campaign'
 import { useRef, useState } from 'react'
-import { ArrowRight, Save } from 'lucide-react'
+import { ArrowRight, GraduationCap, Save } from 'lucide-react'
 import { ConfirmAction } from './ConfirmAction'
 import coverArt from '../assets/dead-reckoning-coast.webp'
 import compactCoverArt from '../assets/dead-reckoning-coast-mobile.webp'
@@ -16,7 +16,7 @@ const OPTIONS: Array<{ id: CpuDifficulty; label: string; detail: string }> = [
   { id: 'hard', label: 'Hard', detail: 'Tests more routes and adapts to known threats.' },
 ]
 
-export function CampaignMenu({ saved, savedOnline = false, onContinueOnline, onContinue, onStart, onCreateOnline, onJoinOnline }: { saved?: MatchState; savedOnline?: boolean; onContinueOnline?: () => void; onContinue: () => void; onStart: (difficulty: CpuDifficulty) => void; onCreateOnline?: (entry: OnlineEntry) => void; onJoinOnline?: (entry: { session: OnlineSession; view: OnlineView }) => void }) {
+export function CampaignMenu({ saved, savedOnline = false, onContinueOnline, onContinue, onStart, onTutorial, onCreateOnline, onJoinOnline }: { saved?: MatchState; savedOnline?: boolean; onContinueOnline?: () => void; onContinue: () => void; onTutorial?: () => void; onStart: (difficulty: CpuDifficulty) => void; onCreateOnline?: (entry: OnlineEntry) => void; onJoinOnline?: (entry: { session: OnlineSession; view: OnlineView }) => void }) {
   const [difficulty, setDifficulty] = useState<CpuDifficulty>(saved?.cpu?.difficulty ?? 'medium')
   const replaceDialog = useRef<HTMLDialogElement>(null)
   const selected = OPTIONS.find(option => option.id === difficulty)!
@@ -29,6 +29,9 @@ export function CampaignMenu({ saved, savedOnline = false, onContinueOnline, onC
     <section aria-labelledby="campaign-menu-title">
       <h1 id="campaign-menu-title">DEAD<i className="rank-stripes" aria-hidden="true"/> RECKONING</h1>
       <p className="menu-intro">Find and destroy the enemy airfield in {CAMPAIGN_ROUND_LIMIT} rounds. Keep your own base standing.</p>
+      {onTutorial && <button type="button" className="menu-tutorial" onClick={onTutorial}>
+        <GraduationCap aria-hidden="true"/>Play tutorial · {saved ? 'Keeps your save' : '2 practice rounds'}
+      </button>}
       {saved && <div className="menu-resume"><button type="button" onClick={onContinue}>
         {ended ? 'VIEW RESULTS' : 'CONTINUE CAMPAIGN'}
         <span>ROUND {saved.round} · {(saved.cpu?.difficulty ?? 'medium').toUpperCase()}</span>

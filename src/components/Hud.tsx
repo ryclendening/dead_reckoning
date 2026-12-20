@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { ConfirmAction } from './ConfirmAction'
 import { PhaseHelp } from './PhaseHelp'
-import { ClipboardList, Menu, Plane, PlaneLanding, PlaneTakeoff, Fuel, AlertTriangle, Bomb as BombIcon, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, Eye, List, LocateFixed, RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { ClipboardList, Menu, X, Plane, PlaneLanding, PlaneTakeoff, Fuel, AlertTriangle, Bomb as BombIcon, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, Eye, List, LocateFixed, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import type { RouteBudget } from '../game/forwardBasing'
 import { formationStatus, recoveryReasonLabel } from '../game/formationStatus'
 import { contactTracksAt } from '../game/contactTracks'
@@ -31,22 +31,24 @@ const phases: Partial<Record<Phase, string>> = {
   deploy: 'Deploy', plan: 'Plan', execute: 'Execute', debrief: 'Debrief', adapt: 'Resupply',
 }
 
-export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot, onMenu, onlineStatus }: {
+export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot, onMenu, onlineStatus, tutorial }: {
   round: number
   phase: Phase
   debugScenario: DebugScenario
   onDebugScenario: (scenario: DebugScenario) => void
   onReboot: () => void
   onMenu: () => void
+  tutorial?: boolean
   onlineStatus?: string
 }) {
+  const menuLabel = tutorial ? 'Exit tutorial' : onlineStatus ? 'Exit match' : 'Menu'
   const steps = Object.entries(phases).filter(([id]) => round === 1 || id !== 'deploy')
   return <header className="topbar match-header">
     <div className="match-round">
       <i className="rank-stripes" aria-hidden="true"/>
-      <button type="button" className="menu-button" aria-label={onlineStatus ? 'Exit match' : 'Menu'}
-        title={onlineStatus ? 'Exit match' : 'Menu'} onClick={onMenu}><Menu aria-hidden="true"/></button>
-      <span>Round {round}/{CAMPAIGN_ROUND_LIMIT}</span>
+      <button type="button" className="menu-button" aria-label={menuLabel}
+        title={menuLabel} onClick={onMenu}>{tutorial ? <X aria-hidden="true"/> : <Menu aria-hidden="true"/>}</button>
+      <span>Round {round}/{tutorial ? 2 : CAMPAIGN_ROUND_LIMIT}</span>
     </div>
     <ol className="phase-track" aria-label="Round phases">
       {phases[phase] ? steps.map(([id, label], index) =>
@@ -56,7 +58,7 @@ export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot,
       ) : <li aria-current="step"><span>Results</span></li>}
     </ol>
     <div className="match-header-actions">
-      {onlineStatus ? <span className="match-connection" role="status">{onlineStatus}</span> : <details className="dev-menu">
+      {tutorial ? <span className="match-connection">Tutorial</span> : onlineStatus ? <span className="match-connection" role="status">{onlineStatus}</span> : <details className="dev-menu">
         <summary>Dev <ChevronDown/></summary>
         <div><select value={debugScenario} onChange={event => onDebugScenario(event.target.value as DebugScenario)} aria-label="Debug scenario">
           {DEBUG_SCENARIOS.map(scenario => <option key={scenario} value={scenario}>{DEBUG_SCENARIO_LABELS[scenario]}</option>)}
@@ -99,13 +101,14 @@ interface CommandShelfProps {
   groundTargets?: Asset[]
   allowEmptyCommit?: boolean
   onlineLock?: boolean
+  commitDisabled?: boolean
   cpuPlanning?: boolean
 }
 
 export function CommandShelf({
   squadrons,squadron,routeNotice,routeBudget,editingReturn=false,onRouteLegChange,
   onProtectFlight,onReconPosture,onClear,onUndoWaypoint,onCommit,onClose,step,reviewedIds,
-  reviewedCount,totalCount,groundTargets=[],allowEmptyCommit=false,onlineLock=false,cpuPlanning=false,
+  reviewedCount,totalCount,groundTargets=[],allowEmptyCommit=false,onlineLock=false,cpuPlanning=false,commitDisabled=false,
 }:CommandShelfProps){
   const groundOnly = useRef<HTMLDialogElement>(null)
   const editing=step==='route'
@@ -123,7 +126,7 @@ export function CommandShelf({
     :isFighter?'Tap to plot patrol':'Tap to plot recon'
   const confirmGroundOnly = !reviewedCount && totalCount > 0
   const commitButton=reviewedCount>0||allowEmptyCommit
-    ?<button type="button" className="shelf-primary" disabled={cpuPlanning} onClick={() => confirmGroundOnly ? groundOnly.current?.showModal() : onCommit()}>{cpuPlanning?'CPU orders…':onlineLock?'Lock orders':'Commit round'} <ChevronRight/></button>
+    ?<button type="button" className="shelf-primary" disabled={cpuPlanning || commitDisabled} onClick={() => confirmGroundOnly ? groundOnly.current?.showModal() : onCommit()}>{cpuPlanning?'CPU orders…':onlineLock?'Lock orders':'Commit round'} <ChevronRight/></button>
     :null
 
   return <section className="phase-panel planning-strip" aria-label="Planning command shelf">

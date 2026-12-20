@@ -1,0 +1,44 @@
+.tutorial-guide {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
+  background: var(--surface);
+  border-bottom: 1px solid var(--edge);
+  color: var(--text);
+  font: 450 15px/1.45 var(--ui);
+}
+.tutorial-guide > svg { flex: none; color: var(--readout); }
+.tutorial-guide div { max-width: 88ch; }
+.tutorial-guide strong { margin-right: .35em; color: var(--readout); font-weight: 750; }
+.tutorial-guide button {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--signal);
+  border-radius: 8px;
+  background: var(--selected);
+  color: var(--signal);
+  font: 650 14px/1.2 var(--ui);
+  cursor: pointer;
+}
+.tutorial-guide button svg { width: 18px; height: 18px; }
+@media (max-width: 700px), (max-height: 540px) {
+  .tutorial-guide {
+    gap: 9px;
+    padding: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
+    font-size: 13px;
+    line-height: 1.36;
+    max-height: 28dvh;
+    overflow-y: auto;
+    align-items: safe center;
+  }
+  .tutorial-guide > svg { display: none; }
+  .tutorial-guide button { flex-direction: column; padding: 5px 8px; gap: 3px; font-size: 12px; }
+}
