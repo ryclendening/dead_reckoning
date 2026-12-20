@@ -16,7 +16,7 @@ This is the source of truth for behavior implemented in the current build. It re
 
 **Play tutorial** opens four unsaved practice rounds. The scout, strike, and bomber rounds use a fixed coastal map. The air defense exercise starts with a different airfield in the highlands. The regular campaign stays paused, including any in-progress local execution. The header’s **Exit tutorial** control and the final **Finish tutorial** action return to the menu. Starting practice again begins a fresh deployment. The CPU makes no purchases. One opposing fighter flies in the air defense exercise, and enemy aircraft stay grounded in the other rounds.
 
-The guide floats over the battlefield. **Next** and the back arrow page through one lesson, and completing a task opens the next lesson. A dashed gold line points to the relevant map location while it is visible. The crosshair control centers the camera on a suggested location without placing an order. Minimize the card to free up the map and choose **Show tip** to resume the same page.
+The guide floats over the battlefield. **Next** and the back arrow page through one lesson, and completing a task opens the next lesson. Cards sit beside the relevant map point or live control, with a short gold pointer. The guide avoids the flight list and floating tools. Placement steps suggest legal hexes. Map lessons with a focus location center it once, and the crosshair recenters it without placing an order. Minimize the card to free up the map and choose **Show tip** to resume the same page.
 
 1. **Deploy and scout.** Place the normal four sites. The guide checks which batteries link to radar. Tap the runway’s aircraft count, select RAVEN 3 from the side list, use the guide’s **Center on search area** button to bring the gold ring into view, and tap inside the ring to place a recon waypoint. Use **Return** to add optional waypoints on the way home. Choose **Done**, switch to VIPER 1 from the list, select RAVEN 3 under **Escort**, and confirm to enable **Commit round**. The ring is a training cue. Normal observation and landing rules still determine whether the base is confirmed.
 2. **Resupply and strike.** After recovery, review the site report and payout. Follow the highlighted **Buy → Ground → Forward base → Place** controls and confirm a legal site to unlock planning. **Center on suggested site** moves the map to a suggested legal hex when one is available. In the second Plan, select VIPER 1, use **Center on target** to bring the confirmed enemy airfield into view, then tap the airfield to select it for Ground Strike. **Center on release point** moves the map to the strike point; drag **S** inside the circle to adjust where VIPER fires. Confirm the strike to enable commitment. Landing forward is optional.
@@ -335,6 +335,8 @@ Available fixtures:
 This log keeps only current net changes. Superseded intermediate states belong in git history.
 
 ### 2026-12-20
+
+- Anchored tutorial tips to projected sites and actual controls, including the aircraft count, flight list, order controls, and phase actions. Moved the guide above the map and phase panels and added collision checks against floating controls.
 
 - Replaced the full-width tutorial text with short, paged map callouts in all four exercises. Added map pointers, page navigation, and a collapsible guide.
 

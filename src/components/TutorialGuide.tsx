@@ -1,8 +1,10 @@
 import { ChevronLeft, ChevronRight, GraduationCap, LocateFixed, Minus } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { MapAnchor } from './MapAnchor'
 import { confirmedStrikeTarget, CAMPAIGN_ROUND_LIMIT } from '../game/campaign'
 import { FIGHTER_CAP_DEFENSE_DELTA, FIGHTER_PATROL_ATTACK_DELTA, FIGHTER_PATROL_EXPOSURE_DELTA } from '../game/combat'
+import { initialPlacementValidator } from '../game/campaignPlacement'
+import { axialToPoint, snapToHex } from '../game/hex'
 import { SETUP_REQUIRED_ASSET_IDS } from '../game/campaignSetup'
 import { LOGISTICS_COSTS, LOGISTICS_EFFECTS, formatCash } from '../game/economyRules'
 import { effectiveDefenseProfile } from '../game/equipmentRules'
@@ -30,6 +32,25 @@ interface Lesson {
   pages: string[]
   focus?: { label: string; point: Point }
   anchor?: Point
+  control?: string
+  finalControl?: string
+  finalPoint?: Point
+}
+
+// Use the same hex grid and legality checks as a real placement.
+function placementHint(match: MatchState, id: string, near: Point) {
+  const validate = initialPlacementValidator(match, id)
+  const center = snapToHex(near)
+  const extent = Math.ceil(match.world.friendlyTerritory.radius * 2)
+  let best: Point | undefined
+  let distance = Infinity
+  for (let q = -extent; q <= extent; q++) for (let r = -extent; r <= extent; r++) {
+    const [dx, dy] = axialToPoint(q, r)
+    const point: Point = [center[0] + dx, center[1] + dy]
+    const d = Math.hypot(point[0] - near[0], point[1] - near[1])
+    if (d < distance && !validate(point).length) { best = point; distance = d }
+  }
+  return best
 }
 
 function deployment({ match, placementId }: GuideState): Lesson {
@@ -39,31 +60,33 @@ function deployment({ match, placementId }: GuideState): Lesson {
   if (placed.length === SETUP_REQUIRED_ASSET_IDS.length) {
     const gap = placed.find(site => effectiveDefenseProfile(site, placed)?.radarLinks.length === 0)
     return gap ? {
-      title: 'Close the gap', anchor: gap.position,
+      title: 'Close the gap', finalControl: '.deployment-strip .phase-primary', anchor: gap.position,
       pages: [`Your ${gap.kind.toUpperCase()} is outside radar coverage. Move it inside the dashed circle to extend its range.`,
         'Tap a placed site to move it, or choose Plan round 1 to keep this layout.'],
     } : {
-      title: 'Both defenses linked', anchor: radar,
+      title: 'Both defenses linked', finalControl: '.deployment-strip .phase-primary', anchor: radar,
       pages: ['The lines connect your radar to the weapons it supports.', 'Choose Plan round 1 to lock the layout and give flight orders.'],
     }
   }
-  switch (match.playerAssets.find(asset => asset.id === placementId)?.kind) {
+  const kind = match.playerAssets.find(asset => asset.id === placementId)?.kind
+  const finalPoint = placementHint(match, placementId, (kind === 'sam' ? radar : runway) ?? match.world.friendlyTerritory.center)
+  switch (kind) {
     case 'radar': return {
-      title: 'Spot incoming aircraft', anchor: runway,
+      title: 'Spot incoming aircraft', finalPoint, anchor: runway,
       pages: ['Radar detects aircraft and supports weapons inside its dashed circle.', 'Place radar on a marked hex near your runway.'],
     }
     case 'sam': return {
-      title: 'Cover the approach', anchor: radar,
+      title: 'Cover the approach', finalPoint, anchor: radar,
       pages: ['A linked surface-to-air missile launcher (SAM) can fire across the entire radar circle.',
         'It reloads three missiles each round. Place the SAM inside the dashed circle.'],
     }
     case 'aaa': return {
-      title: 'Guard the runway', anchor: runway,
+      title: 'Guard the runway', finalPoint, anchor: runway,
       pages: ['Anti-aircraft guns (AAA) defend at close range. Radar extends their range by 50%.',
         'From round two you can move one operational AAA for free each Plan.', 'Place the guns near the runway, inside radar coverage.'],
     }
     default: return {
-      title: 'Establish your base', anchor: match.world.friendlyTerritory.center,
+      title: 'Establish your base', finalPoint, anchor: match.world.friendlyTerritory.center,
       pages: [`Destroy the enemy airfield within ${CAMPAIGN_ROUND_LIMIT} rounds while protecting yours.`,
         'You’ll practice scouting, striking, air defense and bombing. Start by setting up your home base.',
         'Tap a highlighted hex near the center of your territory to place the runway.'],
@@ -77,8 +100,11 @@ function planning(state: GuideState): Lesson {
   const home = match.playerAssets.find(site => site.kind === 'base')!
   const fob = match.playerAssets.find(site => site.kind === 'fob')
   const locateHome = { label: 'Center on home', point: home.position }
+  const pickFlight = rosterOpen ? '.planning-roster .formation-chip:enabled' : '.airfield-aircraft-count[data-home="true"]'
+  const done = '.planning-done'
+  const commit = '.planning-strip .shelf-primary'
   if (returning) return {
-    title: 'Plan the landing',
+    title: 'Plan the landing', finalControl: done,
     pages: ['Tap open ground to add a detour home. Tap a friendly runway to land there after the mission.',
       'Outbound lets you edit the approach again. Done confirms both legs.'],
     focus: fob ? { label: 'Center on FOB', point: fob.position } : locateHome,
@@ -87,7 +113,7 @@ function planning(state: GuideState): Lesson {
     const protect = ready ? match.selectedId === 'falcon' : order === 'protect'
     const focusPass = { label: 'Center on the pass', point: trainingDefenseStation(match) }
     if (!ready && !editing) return {
-      title: 'Defend Ridge Airfield',
+      title: 'Defend Ridge Airfield', control: pickFlight,
       pages: rosterOpen ? [protect ? 'Select FALCON 2 to hold the pass.' : 'Select VIPER 1 to patrol the same pass.']
         : ['An enemy fighter is approaching through the mountains.', 'Tap the aircraft count over Ridge Airfield to open your flight list.'],
       focus: rosterOpen ? undefined : locateHome,
@@ -104,7 +130,7 @@ function planning(state: GuideState): Lesson {
     }
     const action = ready ? 'Choose Commit round to launch both fighters.' : 'Choose Done to confirm the order.'
     return {
-      title: protect ? 'Protect the pass' : 'Hunt for contacts', anchor: focusPass.point,
+      title: protect ? 'Protect the pass' : 'Hunt for contacts', finalControl: ready ? commit : done, anchor: focusPass.point,
       pages: protect ? [
         `Inside the ring, enemy fighter shots lose ${-FIGHTER_CAP_DEFENSE_DELTA * 100} percentage points of hit chance.`,
         `FALCON stops chasing ${DEFENSIVE_CAP_PURSUIT_BUFFER} map units beyond the ring. A dogfight already underway continues.`, action,
@@ -115,9 +141,9 @@ function planning(state: GuideState): Lesson {
     }
   }
   if (match.round === TUTORIAL_ROUNDS) {
-    if (ready) return { title: 'Commit round', pages: ['Launch BISON. It will release in the order you selected and return to its runway.'] }
+    if (ready) return { title: 'Commit round', control: commit, pages: ['Launch BISON. It will release in the order you selected and return to its runway.'] }
     if (!editing) return {
-      title: 'Plan a bombing run',
+      title: 'Plan a bombing run', control: pickFlight,
       pages: rosterOpen ? ['Select BISON 1. Bombers fly slower and have less range than fighters.']
         : ['Tap the aircraft count over your home runway to find BISON 1.'],
       focus: rosterOpen ? undefined : locateHome,
@@ -131,24 +157,24 @@ function planning(state: GuideState): Lesson {
       focus: { label: 'Center on target', point: target.position },
     }
     return {
-      title: 'Check the bomb run', anchor: editing.routeIngress.at(-1),
+      title: 'Check the bomb run', finalControl: done, anchor: editing.routeIngress.at(-1),
       pages: ['BISON drops one bomb at each numbered point within two map units of its target.',
         'Choose Return to plot a detour home, or Done to confirm.'],
     }
   }
   if (!editing) {
     if (ready) return {
-      title: 'Commit round',
+      title: 'Commit round', control: commit,
       pages: base ? ['Launch VIPER. It must reach the release point without being engaged to fire its missile.']
         : ['Launch RAVEN and VIPER together. The third flight stays grounded. Orders lock at launch.'],
     }
     const name = base || order === 'escort' ? 'VIPER 1' : 'RAVEN 3'
     if (!rosterOpen) return {
-      title: 'Open the aircraft list', focus: locateHome,
+      title: 'Open the aircraft list', control: pickFlight, focus: locateHome,
       pages: [`Tap the count above the runway to see its flights. You’ll need ${name}.`],
     }
     return {
-      title: `Select ${name}`,
+      title: `Select ${name}`, control: pickFlight,
       pages: [base ? 'Choose your strike fighter in the side list. It can fire from six map units away.'
         : order === 'escort' ? 'RAVEN’s check mark means its order is saved. Switch to VIPER in the list without moving the map.'
         : 'Choose the scout in the side list. It must spot the runway and land before fighters can target it next round.'],
@@ -156,14 +182,14 @@ function planning(state: GuideState): Lesson {
   }
   if (!base && editing.role === 'recon') {
     if (visitsSearchArea(editing)) return {
-      title: 'Bring the report home', anchor: TRAINING_SEARCH.position,
+      title: 'Bring the report home', control: '.planning-posture', finalControl: done, anchor: TRAINING_SEARCH.position,
       pages: ['Passive turns RAVEN back on seeing a fighter or drawing SAM or AAA fire. Aggressive keeps searching.',
         'Fuel left already reserves the trip home. Use Return to add waypoints, or Done to confirm.'],
     }
     return {
       title: 'Plot a recon route',
       pages: [`RAVEN spots sites within ${RECON_GROUND_OBSERVATION_RANGE} map units. Landing preserves sightings and terrain maps.`,
-        'Center on the search area, then tap inside the gold ring to set the waypoint.'],
+        'Tap inside the gold ring to set the waypoint. Use Center to find it again.'],
       focus: { label: 'Center on search area', point: TRAINING_SEARCH.position },
     }
   }
@@ -175,19 +201,19 @@ function planning(state: GuideState): Lesson {
       focus: { label: 'Center on target', point: base.position },
     }
     return {
-      title: 'Check the release point',
+      title: 'Check the release point', finalControl: done,
       focus: { label: 'Center on release point', point: editing.routeIngress.at(-1)! },
       pages: ['Drag S inside the circle to change where VIPER fires.',
         fob ? 'To land forward, choose Return and tap the new runway. Choose Done to confirm the strike.' : 'Choose Done to confirm the strike.'],
     }
   }
   if (editing.protectedTargetId) return {
-    title: 'Confirm the escort',
+    title: 'Confirm the escort', control: '.planning-escort', finalControl: done,
     pages: ['VIPER follows RAVEN and can intercept threats while both are on mission.',
       'Keep another fighter near home in a campaign. Tap Done to save the escort.'],
   }
   return {
-    title: 'Escort the scout',
+    title: 'Escort the scout', control: '.planning-escort',
     pages: ['An escort protects a flight with a confirmed route. Open Escort and choose RAVEN 3.'],
   }
 }
@@ -199,24 +225,25 @@ export function tutorialLesson(state: GuideState): Lesson {
     case 'deploy': return deployment(state)
     case 'plan': return planning(state)
     case 'execute': return match.round === 1 ? {
-      title: 'Watch for the airfield',
+      title: 'Watch for the airfield', control: '.execution-track', finalControl: '.execute-view-controls button:last-child',
       pages: ['Follow RAVEN. New sightings are temporary until the observer lands.', 'Free look lets you pan. Use 2× to speed up the flight.'],
     } : match.round === TUTORIAL_DEFENSE_ROUND ? {
-      title: 'Watch the 2v1 dogfight',
+      title: 'Watch the 2v1 dogfight', control: '.execution-identity',
       pages: ['After the opening missile, each formation fires on its own cooldown.',
         'Both fighters can fire at one opponent in the same volley. The extra flight adds shots at normal hit odds.'],
     } : match.round === TUTORIAL_ROUNDS ? {
-      title: 'Watch the bomb releases',
+      title: 'Watch the bomb releases', control: '.execution-identity',
       pages: ['BISON makes one pass through its targets. Fighters can interrupt the run.',
         'Bombers have weak defensive guns and no air-to-air missiles. An escort helps them reach the target.'],
     } : {
-      title: 'Watch the attack',
+      title: 'Watch the attack', control: '.execution-identity',
       pages: ['A dogfight can delay a strike. Send an escort through contested airspace.', 'Check the impact in Debrief.'],
     }
     case 'adapt': {
       const suggested = building === 'fob' && !preview ? forwardSiteHint(match) : undefined
       if (building) return {
         focus: suggested ? { label: 'Center on suggested site', point: suggested } : undefined,
+        control: preview ? '.campaign-placement-confirm .phase-primary' : undefined,
         title: building === 'fob' ? 'Extend your reach' : 'Add a ground site',
         pages: preview ? ['Confirm build spends the cash. Tap another marked hex to reposition first.']
           : building === 'fob' ? ['Surveyed land up to seven units beyond your territory can host a forward base.',
@@ -225,12 +252,12 @@ export function tutorialLesson(state: GuideState): Lesson {
       }
       const fob = match.playerAssets.find(site => site.kind === 'fob')
       if (fob) return {
-        title: 'Forward base ready', anchor: fob.position,
+        title: 'Forward base ready', finalControl: '.adapt-next', anchor: fob.position,
         pages: ['This runway holds two formations and opens nearby land for construction.',
           'Choose Plan round 2. Use Return during strike planning to land VIPER here.'],
       }
       return {
-        title: 'Invest in the next round',
+        title: 'Invest in the next round', control: '.resupply-controls button:enabled',
         pages: match.logistics >= LOGISTICS_COSTS.fobConstruction
           ? [`A Forward base costs ${formatCash(LOGISTICS_COSTS.fobConstruction)}. You pay when you confirm construction.`, 'Choose Buy, then Ground, Forward base and Place.']
           : ['Choose Plan round 2. Your fighters can reach the target from home.'],
@@ -238,31 +265,32 @@ export function tutorialLesson(state: GuideState): Lesson {
     }
     case 'debrief': {
       const result = tutorialDebrief(match)
+      const finalControl = '.debrief-summary .phase-primary'
       if (result === 'finish') return {
-        title: 'Tutorial complete',
+        title: 'Tutorial complete', control: '.debrief-campaign', finalControl,
         pages: [`One bomb can destroy a ${BOMBER_DAMAGE}-HP support site. A full-strength bomber deals ${BOMBER_BASE_DAMAGE} per hit to the main base.`,
           'Base damage scales with formation strength. Choose Finish tutorial to return to the menu.'],
       }
       if (result === 'defense') return {
-        title: 'Strike complete',
+        title: 'Strike complete', control: '.debrief-campaign', finalControl,
         pages: [`VIPER dealt ${match.lastResult!.enemyBaseDamage} base damage. A full-strength fighter deals ${FIGHTER_STRIKE_DAMAGE}. Damage carries over between rounds.`,
           'Choose Practice air defense to stop an enemy fighter approaching Ridge Airfield.'],
       }
       if (result === 'bomber') return {
-        title: 'Review the dogfight',
+        title: 'Review the dogfight', control: '.debrief-site[data-kind="dogfight"]', finalControl,
         pages: ['Tap the dogfight report to locate the fight. A wingman can keep fighting if the lead is lost.',
           'Choose Practice bombing to plan a run with multiple targets.'],
       }
       if (result === 'resupply') return {
-        title: 'Target confirmed',
+        title: 'Target confirmed', control: '.debrief-payout', finalControl,
         pages: [`Each new site earns ${formatCash(LOGISTICS_EFFECTS.intelRecovery)} on top of ${formatCash(LOGISTICS_EFFECTS.baseIncome)} round pay. Tap an intel report to locate the site.`,
           'RAVEN mapped land for construction. Choose Open Resupply.'],
       }
       return match.round === TUTORIAL_ROUNDS
-        ? { title: 'Retry the bomb run', pages: ['Choose Retry flight and plot a direct route through both targets.'] }
+        ? { finalControl, title: 'Retry the bomb run', pages: ['Choose Retry flight and plot a direct route through both targets.'] }
         : match.round === 2
-          ? { title: 'Retry the strike', pages: ['Choose Retry flight. Tap the confirmed runway and keep the approach short.'] }
-          : { title: 'Retry the search', pages: ['Choose Retry flight. Plot a direct route into the gold ring and leave fuel to land.'] }
+          ? { finalControl, title: 'Retry the strike', pages: ['Choose Retry flight. Tap the confirmed runway and keep the approach short.'] }
+          : { finalControl, title: 'Retry the search', pages: ['Choose Retry flight. Plot a direct route into the gold ring and leave fuel to land.'] }
     }
     default: return { title: 'Training ended', pages: ['Return to the menu to play a campaign.'] }
   }
@@ -286,18 +314,34 @@ function MapLesson({ lesson, projection, onFocus }: Pick<GuideProps, 'projection
   const [collapsed, setCollapsed] = useState(false)
   const card = useRef<HTMLElement>(null)
   const line = useRef<SVGLineElement>(null)
-  const anchor = focus?.point ?? lesson.anchor
+  const final = page === pages.length - 1
+  const control = final ? lesson.finalControl ?? lesson.control : lesson.control
+  const anchor = (final && lesson.finalPoint) || focus?.point || lesson.anchor
+  const showLocator = focus && (!control || control.includes('airfield-aircraft-count'))
+  const centered = useRef(false)
+  useEffect(() => {
+    if (centered.current || !showLocator) return
+    centered.current = true
+    onFocus(focus.point)
+  }, [focus, showLocator, onFocus])
   useLayoutEffect(() => {
-    if (!projection || !anchor || !card.current || !line.current || collapsed) return
-    projection.current = { point: anchor, card: card.current, line: line.current }
+    if (!projection || !card.current || !line.current) return
+    projection.current = { point: anchor, control, card: card.current, line: line.current }
     return () => { projection.current = null }
-  }, [projection, anchor, collapsed, page])
-  if (collapsed) return <button type="button" className="tutorial-reopen" onClick={() => setCollapsed(false)}>
-    <GraduationCap/> Show tip
-  </button>
-  return <>
-    {anchor && <svg className="tutorial-leader" aria-hidden="true"><line ref={line}/></svg>}
-    <aside className="tutorial-guide" aria-label="Tutorial" ref={card}>
+  }, [projection, anchor, control, collapsed, page])
+  return <div className="tutorial-overlay">
+    <svg className="tutorial-leader" aria-hidden="true">
+      <defs>
+        <marker id="tutorial-point" markerWidth="10" markerHeight="10" refX="5" refY="5" markerUnits="userSpaceOnUse">
+          <circle cx="5" cy="5" r="4" fill="#ffbd58" stroke="#10232e"/>
+        </marker>
+      </defs>
+      <line ref={line} markerEnd="url(#tutorial-point)"/>
+    </svg>
+    <aside className={collapsed ? 'tutorial-mini' : 'tutorial-guide'} aria-label="Tutorial" ref={card}>
+      {collapsed ? <button type="button" className="tutorial-reopen" onClick={() => setCollapsed(false)}>
+        <GraduationCap/> Show tip
+      </button> : <>
       <header><GraduationCap aria-hidden="true"/><strong>{title}</strong>
         <button type="button" aria-label="Minimize tip" onClick={() => setCollapsed(true)}><Minus/></button>
       </header>
@@ -305,10 +349,11 @@ function MapLesson({ lesson, projection, onFocus }: Pick<GuideProps, 'projection
       <footer>
         {page > 0 && <button type="button" aria-label="Previous tip" onClick={() => setPage(page - 1)}><ChevronLeft/></button>}
         {pages.length > 1 && <small>{page + 1} / {pages.length}</small>}
-        {focus && <button type="button" className="tutorial-locate" aria-label={focus.label} title={focus.label}
+        {showLocator && <button type="button" className="tutorial-locate" aria-label={focus.label} title={focus.label}
           onClick={() => onFocus(focus.point)}><LocateFixed/>{page === pages.length - 1 && <span>Center</span>}</button>}
         {page < pages.length - 1 && <button type="button" className="tutorial-next" onClick={() => setPage(page + 1)}>Next <ChevronRight/></button>}
       </footer>
+      </>}
     </aside>
-  </>
+  </div>
 }

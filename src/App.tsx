@@ -821,6 +821,9 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
       {onlineInvite&&!onlineView?.joined ? <OnlineInviteCode key={onlineInvite} code={onlineInvite}/> : null}
       {(onlineCommandError||onlineError)?<div className="online-command-error" role="alert"><span>{onlineCommandError??onlineError}</span><button type="button" disabled={onlineCommandBusy} onClick={retryOnline}>RETRY</button></div>:null}
       <div className="battlefield-workspace">
+      {tutorial && <TutorialGuide projection={projection} match={match} placementId={placementId} editing={editingOrder?selected:undefined}
+        returning={editingReturn} ready={practiceReady} order={lessonOrder} rosterOpen={rosterId==='p-base'} building={procurementDefinition?.kind}
+        preview={Boolean(procurementPlacement)} onFocus={point=>focusMapPoint(point,48)}/>}
       <div className="map-wrap"><Battlefield
         projection={tutorial?projection:undefined}
         rosterId={rosterId}
@@ -832,9 +835,6 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
             ?{position:lessonTarget.position,radius:1.4,label:lessonOrder==='bomb'?'BOMB TARGET':'STRIKE HERE'}:undefined
           :undefined}
         cameraMemory={cameraMemory} squadrons={planningSquadrons} assets={replayMatch.enemyAssets} playerAssets={match.phase==='deploy'&&match.setup?replayMatch.playerAssets.filter(asset=>SETUP_REQUIRED_ASSET_IDS.includes(asset.id as typeof SETUP_REQUIRED_ASSET_IDS[number])&&match.setup!.placedAssetIds.includes(asset.id)):friendlyMapAssets} mappedAreas={match.mappedAreas} terrain={visibleTerrain} discoveredBoundaries={match.discoveredBoundaries} presentationBounds={match.world.presentationBounds} planningBounds={activeMapPlanningBounds} friendlyTerritory={friendlyTerritory} selectedId={match.selectedId} followId={followId} focusPoint={focusPoint} focusRequestKey={cameraFocusRequest.key} focusZoom={focusPoint?cameraFocusRequest.zoom:undefined} focusedDebriefEvent={focusedDebriefEvent} onDebriefFocus={focusDebrief} placementId={placementId} aaaPlacement={aaaDestinations?{isValid:validAaaDestination,onStage:stageAaaMove}:undefined} aaaOrigin={aaaOrigin} aaaMovedId={visiblePhase==='plan'?aaaMove?.assetId:undefined} positionedPlacementIds={match.setup?.placedAssetIds} showDefenseCoverage={showDefenseCoverage} groundAssetsProjected={Boolean(projectedGround)} onPlacementSelect={id=>{if(!guidePlacement&&!onlineView?.locked&&!onlineCommandBusy)setPlacementId(id)}} planningBaseId={activePlanningBaseId} executionBaseId={executionBaseId} planningRecoveryFieldId={match.phase==='plan'&&recoveryView&&selectedLaunchField&&recoveryView.intendedField.id!==selectedLaunchField.id?recoveryView.intendedField.id:undefined} plannedFormationIds={displayedOrderIds} routeOrigin={selectedLaunchField?.position} editingReturn={editingReturn} recoveryRoute={recoveryView?.recoveryRoute} onReturnWaypoints={setReturnWaypoints} routePlanningEnabled={editingOrder} lockedPlan={waitingOnPlan} showMissionPreview={waitingOnPlan?Boolean(selected.sortieOrdered):editingOrder||defensePractice&&visiblePhase==='plan'} selectingGroundTarget={pickingGroundTarget} onGroundTargetSelect={selectGroundTarget} selectedAssetId={selectedAssetId} inspectedFlightId={inspectedFlightId} onAssetInspect={tutorial&&(visiblePhase==='plan'||visiblePhase==='adapt')?undefined:inspectAsset} onFlightInspect={inspectFlight} escortPreview={protectTarget?{targetId:protectTarget.id}:undefined} phase={visiblePhase} progress={executionProgress} activeEvent={executionEvent} executionResult={executionResult??(match.phase==='debrief'||match.phase==='adapt'?match.lastResult:undefined)} packageReview={false} showResupplyAircraft={!tutorial&&procurementMode==='closed'} resupplyRepairIds={visiblePhase==='adapt'?new Set(economyAttentionTargets(match).map(target=>target.id)):undefined} economySelectionId={economyTarget.kind==='campaign'?undefined:economyTarget.id} onPlanningBaseSelect={selectPlanningBase} onPlanningFormationSelect={selectPlanningFormation} protectRadii={protectRadii} onPlanningProtectRing={protectRadii?selectProtectRing:undefined} onPlanningRecoverySelect={routeToAirfield} onExecutionBaseSelect={selectExecutionBase} onEconomySelect={tutorial?undefined:id=>selectEconomyTarget({kind:'asset',id},false)} onEconomyFormationSelect={id=>selectEconomyTarget({kind:'squadron',id},false)} construction={match.phase==='adapt'&&procurementMode==='placing'&&procurementDefinition?{kind:procurementDefinition.kind,placement:procurementPlacement,isValid:validProcurementPoint,onStage:stageProcurementPlacement}:undefined} isPlacementValid={validInitialPoint} onRoute={setRoute} onPlace={match.phase==='deploy'&&(onlineSession||match.setup?.stage==='place'||match.setup?.stage==='review'||!match.setup)?stageInitialPlacement:()=>{}}/>
-      {tutorial && <TutorialGuide projection={projection} match={match} placementId={placementId} editing={editingOrder?selected:undefined}
-        returning={editingReturn} ready={practiceReady} order={lessonOrder} rosterOpen={rosterId==='p-base'} building={procurementDefinition?.kind}
-        preview={Boolean(procurementPlacement)} onFocus={point=>focusMapPoint(point,48)}/>}
         {visiblePhase==='plan'&&!waitingOnPlan&&!movingBatteryId&&rosterId&&<PlanningChitRail
           squadrons={match.squadrons} bases={match.playerAssets} activeBaseId={rosterId}
           selectedId={editingOrder||defensePractice&&practiceReady?selected.id:undefined} reviewedIds={reviewedIds}
@@ -907,7 +907,7 @@ function ExecutionOverlay({progress,speed,onSpeed,match,result,selectedId,follow
     <div className="execute-view-controls">
       <span className="execute-clock"><Clock3 aria-hidden="true"/>{String(Math.floor(seconds / 60)).padStart(2,'0')}:{String(Math.floor(seconds % 60)).padStart(2,'0')}</span>
       <button type="button" onClick={onAirfield}><Home/> Home</button>
-      <button type="button" onClick={()=>followId?onClearFollow():onSelectFormation(selectedId)}>{followId?<Eye/>:<Scan/>}{followId?'Free look':'Track'}</button>
+      <button type="button" className="execution-track" onClick={()=>followId?onClearFollow():onSelectFormation(selectedId)}>{followId?<Eye/>:<Scan/>}{followId?'Free look':'Track'}</button>
       <button type="button" onClick={onSpeed} aria-label={`Playback speed ${speed} times`}><FastForward/>{speed}×</button>
     </div>
     <FormationDock squadrons={match.squadrons} bases={match.playerAssets} result={result} progress={progress} selectedId={selectedId} onSelect={onSelectFormation}/>
@@ -957,7 +957,7 @@ export function Debrief({match,focusedEvent,onFocus,onResupply,actionLabel,pendi
     <div className="debrief-feed" aria-label="Round report">
       {reports.length?<ol className="debrief-event-list" aria-label="Round events">
         {reports.map(({site,event})=><li key={event.id}>
-          <button type="button" className={`debrief-site ${event.side}`} aria-pressed={event.id===focusedEvent} ref={event.id===focusedEvent?activeRow:undefined}
+          <button type="button" className={`debrief-site ${event.side}`} aria-pressed={event.id===focusedEvent} data-kind={event.kind} ref={event.id===focusedEvent?activeRow:undefined}
             onClick={()=>onFocus(site.position,event.id)}>
             <span className="debrief-event-icon"><DebriefSymbol kind={event.kind}/></span>
             <span className="debrief-event-copy"><b>{event.title}</b><span>{event.detail}</span></span>

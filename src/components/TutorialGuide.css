@@ -1,23 +1,36 @@
+.game-frame[data-training] .battlefield-workspace { position: relative; }
+.tutorial-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  overflow: hidden;
+}
+.tutorial-overlay > aside {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: auto;
+  z-index: 1;
+}
 .tutorial-leader {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
-  z-index: 8;
+  overflow: visible;
 }
 .tutorial-leader line {
   visibility: hidden;
   stroke: #ffbd58;
   stroke-width: 2;
-  stroke-dasharray: 5 4;
+  stroke-linecap: round;
   filter: drop-shadow(0 1px 1px #000);
 }
 .tutorial-guide, .tutorial-reopen {
-  position: absolute;
-  z-index: 12;
-  right: 8px;
-  bottom: 8px;
+
   box-sizing: border-box;
   background: #10232e;
   color: var(--text);
@@ -34,7 +47,7 @@
   flex-direction: column;
   padding: 0 8px 6px;
 }
-.map-wrap:has(.planning-roster) .tutorial-guide { max-width: calc(100% - 144px); }
+.battlefield-workspace:has(.planning-roster) .tutorial-guide { max-width: calc(100% - 144px); }
 .tutorial-guide header, .tutorial-guide footer, .tutorial-guide button, .tutorial-reopen {
   display: flex;
   align-items: center;
@@ -59,10 +72,9 @@
 .tutorial-guide .tutorial-next { background: #ffca76; color: #18242a; padding: 0 12px; }
 .tutorial-guide .tutorial-locate, .tutorial-guide .tutorial-next { margin-left: auto; }
 .tutorial-guide .tutorial-locate + .tutorial-next { margin-left: 0; }
-.phase-execute :is(.tutorial-guide, .tutorial-reopen) { top: 64px; bottom: auto; max-height: calc(100% - 228px); }
 @media (max-width: 640px), (max-height: 540px) {
   .tutorial-guide { width: min(254px, 100% - 16px); font-size: 13px; line-height: 1.32; }
-  .map-wrap:has(.planning-roster) .tutorial-guide { max-width: calc(100% - 116px); }
+  .battlefield-workspace:has(.planning-roster) .tutorial-guide { max-width: calc(100% - 116px); }
   .tutorial-guide header > svg, .tutorial-guide .tutorial-next svg { display: none; }
   .tutorial-guide footer { gap: 3px; }
   .tutorial-guide button { min-width: 36px; padding: 0 6px; }
@@ -71,7 +83,6 @@
 @media (max-height: 540px) {
   .tutorial-guide { width: 248px; font-size: 12px; }
   .tutorial-guide button { min-height: 34px; }
-  .phase-execute :is(.tutorial-guide, .tutorial-reopen) { top: 6px; left: 8px; right: auto; max-height: calc(100% - 88px); }
 }
 /* Use an inset ring so the cue stays visible inside scrolling panels. */
 .game-frame[data-training] :is(

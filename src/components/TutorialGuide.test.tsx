@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { createTutorial, createTutorialExercise, trainingDefenseStation, TRAINING_SEARCH } from '../game/tutorial'
+import { placeInitialAsset, validateInitialPlacement } from '../game/campaignPlacement'
 import { resetMapOrder } from '../game/mapPlanning'
 import { CommandShelf, PlanningChitRail, TopBar } from './Hud'
 import { calloutPosition } from './MapAnchor'
@@ -126,12 +127,64 @@ describe('map callouts', () => {
     expect(lesson.pages[1]).toContain('Tap the radar')
   })
 
-  it('keeps the roster clear on phones and hides pointers to offscreen sites', () => {
-    const phone = calloutPosition(180, 450, 360, 520, 244, 155)
-    expect(phone.left).toBeGreaterThan(100)
-    expect(phone.top + 155).toBeLessThan(450)
-    expect(phone.visible).toBe(true)
-    expect(calloutPosition(-10, 200, 360, 520, 244, 155).visible).toBe(false)
-    expect(calloutPosition(930, 420, 1000, 500, 302, 155).left).toBeLessThan(500)
+  it('points to legal hexes as sites are placed in sequence', () => {
+    let match = draft
+    for (const placementId of draft.setup!.selectedAssetIds) {
+      const { finalPoint } = tutorialLesson({ ...defaults, match, placementId })
+      expect(validateInitialPlacement(match, placementId, finalPoint)).toEqual([])
+      match = placeInitialAsset(match, placementId, finalPoint!)
+    }
+    expect(tutorialLesson({ ...defaults, match }).finalControl).toContain('.phase-primary')
+  })
+
+  const phone = { left: 0, top: 56, right: 390, bottom: 844 }
+  const roster = { left: 8, top: 120, right: 100, bottom: 312 }
+  const tools = { left: 150, top: 68, right: 382, bottom: 112 }
+
+  it('places the tip beside the selected flight without covering the roster or map tools', () => {
+    const flight = { left: 12, top: 158, right: 96, bottom: 202 }
+    const tip = calloutPosition(flight, phone, 254, 150, [roster, tools])
+    expect(tip.left).toBeGreaterThan(roster.right)
+    expect(tip.left - flight.right).toBeLessThanOrEqual(20)
+    expect(tip.top).toBeGreaterThan(tools.bottom)
+    expect(tip.endX).toBe(flight.right)
+    expect(tip.endY).toBeGreaterThanOrEqual(flight.top)
+    expect(tip.endY).toBeLessThanOrEqual(flight.bottom)
+  })
+
+  it('follows a projected site continuously instead of jumping between corners', () => {
+    const bounds = { left: 0, top: 0, right: 1280, bottom: 820 }
+    const at = (x: number, y: number) => calloutPosition({ left:x-22, right:x+22, top:y-22, bottom:y+22 }, bounds, 300, 140, [])
+    const first = at(630, 450)
+    const second = at(652, 480)
+    expect(first.left).toBe(480)
+    expect(first.top + 140).toBe(412)
+    expect(second.left - first.left).toBe(22)
+    expect(second.top - first.top).toBe(30)
+  })
+
+  it('avoids controls on both sides of a map point and stays inside a landscape phone', () => {
+    const bounds = { left: 0, top: 52, right: 812, bottom: 375 }
+    const target = { left: 380, top: 170, right: 424, bottom: 214 }
+    const tip = calloutPosition(target, bounds, 248, 132, [
+      { left: 0, top: 52, right: 812, bottom: 100 },
+      { left: 0, top: 300, right: 812, bottom: 375 },
+      { left: 0, top: 100, right: 160, bottom: 300 },
+    ])
+    expect(tip.left).toBeGreaterThan(target.right)
+    expect(tip.top).toBeGreaterThan(100)
+    expect(tip.top + 132).toBeLessThan(300)
+    expect(tip.left + 248).toBeLessThan(bounds.right)
+  })
+
+  it('points to the actual control for each flight-order step', () => {
+    expect(tutorialLesson(defaults).control).toContain('airfield-aircraft-count')
+    expect(tutorialLesson({ ...defaults, rosterOpen:true }).control).toContain('.formation-chip:enabled')
+    expect(tutorialLesson({ ...defaults, editing:viper, order:'escort' }).control).toBe('.planning-escort')
+    expect(tutorialLesson({ ...defaults, ready:true }).control).toContain('.shelf-primary')
+    const done = { left: 308, top: 783, right: 382, bottom: 827 }
+    const tip = calloutPosition(done, phone, 254, 160, [roster, tools, { ...done, left: 0 }])
+    expect(tip.endY).toBe(done.top)
+    expect(tip.top + 160).toBe(done.top - 16)
   })
 })
