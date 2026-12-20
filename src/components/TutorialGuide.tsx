@@ -308,7 +308,80 @@ export function TutorialGuide({ onFocus, projection, ...state }: GuideProps) {
   return <MapLesson key={key} lesson={lesson} projection={projection} onFocus={onFocus}/>
 }
 
-function MapLesson({ lesson, projection, onFocus }: Pick<GuideProps, 'projection' | 'onFocus'> & { lesson: Lesson }) {
+type CampaignProps = GuideProps & { available: boolean; invalid: boolean; onMute: () => void }
+
+export function campaignLesson(state: GuideState & { available: boolean; invalid: boolean }): Lesson | undefined {
+  const { match, editing, ready, returning, rosterOpen, available, invalid } = state
+  switch (match.phase) {
+    case 'deploy': {
+      const lesson = deployment(state)
+      if (!lesson.finalControl) return {
+        title: lesson.title, anchor: lesson.finalPoint, pages: [lesson.finalPoint ? lesson.pages.at(-1)! : 'Select a site in the deployment list and tap a highlighted hex. Move another site if you need more room.'],
+      }
+      return lesson
+    }
+    case 'plan': {
+      if (!editing) {
+        if (ready || !available) return {
+          title: ready ? 'Launch your flights' : 'Keep defenses active', control: '.planning-strip .shelf-primary',
+          pages: [ready ? 'Commit round launches the flights you ordered. The others stay grounded.'
+            : 'Commit round to let your ground defenses fight and collect round pay for Resupply.'],
+        }
+        return rosterOpen
+          ? { title: 'Choose a flight', control: '.planning-roster .formation-chip:enabled',
+              pages: ['Select a formation to plot its route. Recon can spot enemy sites from farther away than fighters.'] }
+          : { title: 'Find your aircraft', control: '.airfield-aircraft-count',
+              pages: ['Tap the aircraft count at a runway to open its flight list. You can also use Airfield to find a runway.'] }
+      }
+      if (editing.routeIngress.length < 2 && !editing.protectedTargetId) {
+        if (editing.role === 'recon') return { title: 'Scout the fog',
+          pages: ['Tap unexplored ground to plot a search route. Your scout must land to keep its reports.'] }
+        if (editing.role === 'bomber') return { title: 'Plot a bombing run',
+          pages: ['Tap up to three confirmed sites in flight order. Tap open ground to add waypoints between them.'] }
+        return { title: 'Give fighter orders',
+          pages: ['Tap open ground to patrol, or tap a confirmed enemy site to strike it.',
+            'To defend an area, click the last patrol point and then the ring edge. On touchscreens, drag from the point.'] }
+      }
+      if (invalid) return { title: 'Check the route',
+        pages: ['Shorten the route to leave fuel for landing. Use Return to check the path back to a friendly runway.'] }
+      return { title: returning ? 'Finish the return leg' : 'Save this flight', control: '.planning-done',
+        pages: [returning ? 'Tap to add waypoints on the way home, or choose Done to keep the current path.'
+          : 'Choose Done to confirm this flight. You can then plan another flight or commit the round.'] }
+    }
+    case 'debrief': return { title: 'Review the round', control: '.debrief-summary .phase-primary',
+      pages: ['Tap a report to see where it happened. Use the highlighted button to continue.'] }
+    case 'adapt':
+      if (state.building) return state.preview
+        ? { title: 'Check the site', control: '.campaign-placement-confirm .phase-primary',
+            pages: ['Tap another marked hex to move the preview. Confirm build spends the cash.'] }
+        : { title: 'Choose a site', pages: ['Tap a marked hex to preview construction. Water and mountains block building.'] }
+      return { title: 'Prepare for takeoff', control: '.adapt-next',
+        pages: ['Choose Buy to repair or reinforce your flights. You can also save your cash and plan the next round.'] }
+  }
+}
+
+export function CampaignGuide({ projection, onFocus, onMute, ...state }: CampaignProps) {
+  const [pausedAt, setPausedAt] = useState<MatchState>()
+  useEffect(() => {
+    const schedule = () => {
+      window.clearTimeout(timer)
+      setPausedAt(undefined)
+      if (!document.hidden) timer = window.setTimeout(() => setPausedAt(state.match), 25000)
+    }
+    let timer: number | undefined
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [state.match])
+  if (pausedAt !== state.match) return null
+  const lesson = campaignLesson(state)
+  return lesson ? <MapLesson lesson={lesson} projection={projection} onFocus={onFocus} onMute={onMute}/> : null
+}
+
+function MapLesson({ lesson, projection, onFocus, onMute }: Pick<GuideProps, 'projection' | 'onFocus'> & { lesson: Lesson; onMute?: () => void }) {
   const { title, pages, focus } = lesson
   const [page, setPage] = useState(0)
   const [collapsed, setCollapsed] = useState(false)
@@ -338,7 +411,7 @@ function MapLesson({ lesson, projection, onFocus }: Pick<GuideProps, 'projection
       </defs>
       <line ref={line} markerEnd="url(#tutorial-point)"/>
     </svg>
-    <aside className={collapsed ? 'tutorial-mini' : 'tutorial-guide'} aria-label="Tutorial" ref={card}>
+    <aside className={collapsed ? 'tutorial-mini' : 'tutorial-guide'} aria-label={onMute ? "Campaign tip" : "Tutorial"} ref={card}>
       {collapsed ? <button type="button" className="tutorial-reopen" onClick={() => setCollapsed(false)}>
         <GraduationCap/> Show tip
       </button> : <>
@@ -347,6 +420,7 @@ function MapLesson({ lesson, projection, onFocus }: Pick<GuideProps, 'projection
       </header>
       <p key={page} aria-live="polite" aria-atomic="true">{pages[page]}</p>
       <footer>
+        {onMute && <button type="button" onClick={onMute}>Mute tips</button>}
         {page > 0 && <button type="button" aria-label="Previous tip" onClick={() => setPage(page - 1)}><ChevronLeft/></button>}
         {pages.length > 1 && <small>{page + 1} / {pages.length}</small>}
         {showLocator && <button type="button" className="tutorial-locate" aria-label={focus.label} title={focus.label}

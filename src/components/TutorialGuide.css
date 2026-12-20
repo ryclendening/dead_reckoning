@@ -1,4 +1,4 @@
-.game-frame[data-training] .battlefield-workspace { position: relative; }
+.game-frame:has(.tutorial-overlay) .battlefield-workspace { position: relative; }
 .tutorial-overlay {
   position: absolute;
   inset: 0;

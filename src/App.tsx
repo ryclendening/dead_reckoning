@@ -4,7 +4,7 @@ import { Battlefield, type CameraPoseSnapshot } from './components/Battlefield'
 import { AircraftInspector, AssetInspector } from './components/UnitInspector'
 import { CampaignSetupPanel } from './components/CampaignSetupPanel'
 import type { MapAnchor } from './components/MapAnchor'
-import { TutorialGuide } from './components/TutorialGuide'
+import { CampaignGuide, TutorialGuide } from './components/TutorialGuide'
 import { createTutorial, createTutorialExercise, TRAINING_SEARCH, TRAINING_DEFENSE_WAYPOINT_RADIUS, TRAINING_PROTECT_MIN_RADIUS, TRAINING_PROTECT_MAX_RADIUS, TUTORIAL_BOMBER_ID, TUTORIAL_DEFENSE_ROUND, TUTORIAL_ROUNDS, tutorialDebrief, trainingBombTarget, trainingDefenseStation, trainingOrder, trainingOrderPlotted, tutorialStrikeRound } from './game/tutorial'
 import { CampaignMenu } from './components/CampaignMenu'
 import { fetchOnlineMatch, OnlineInviteCode, OnlineRequestError, sendOnlineCommand } from './components/OnlineClient'
@@ -84,6 +84,7 @@ export default function App(){
 
 function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
   const tutorial=Boolean(onExitTutorial)
+  const [tipsMuted,setTipsMuted]=useState(false)
   const [tutorialOpen,setTutorialOpen]=useState(false)
   const [initial]=useState(()=>tutorial?{match:createTutorial(),hasCampaign:false}:loadMatch())
   const projection=useRef<MapAnchor | null>(null)
@@ -821,11 +822,19 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
       {onlineInvite&&!onlineView?.joined ? <OnlineInviteCode key={onlineInvite} code={onlineInvite}/> : null}
       {(onlineCommandError||onlineError)?<div className="online-command-error" role="alert"><span>{onlineCommandError??onlineError}</span><button type="button" disabled={onlineCommandBusy} onClick={retryOnline}>RETRY</button></div>:null}
       <div className="battlefield-workspace">
+      {!tutorial&&!onlineSession&&campaign&&!tipsMuted&&!aaaDestinations&&
+        (visiblePhase==='deploy'||visiblePhase==='plan'||visiblePhase==='debrief'||visiblePhase==='adapt'&&
+          (procurementMode==='placing'||procurementMode==='closed'&&economyTarget.kind==='campaign'))&&
+        <CampaignGuide key={[placementId,rosterId,planningStep,editingReturn,reviewedCount,procurementMode,procurementActionId,procurementPlacement,focusedDebriefEvent,selectedAssetId].join('/')}
+          match={match} projection={projection} placementId={placementId} editing={editingOrder?selected:undefined}
+          available={viableFormationIds.length>0} invalid={!recoveryView?.valid} returning={editingReturn}
+          ready={reviewedCount>0} rosterOpen={Boolean(rosterId)} building={procurementMode==='placing'?procurementDefinition?.kind:undefined}
+          preview={Boolean(procurementPlacement)} onMute={()=>setTipsMuted(true)} onFocus={focusMapPoint}/>}
       {tutorial && <TutorialGuide projection={projection} match={match} placementId={placementId} editing={editingOrder?selected:undefined}
         returning={editingReturn} ready={practiceReady} order={lessonOrder} rosterOpen={rosterId==='p-base'} building={procurementDefinition?.kind}
         preview={Boolean(procurementPlacement)} onFocus={point=>focusMapPoint(point,48)}/>}
       <div className="map-wrap"><Battlefield
-        projection={tutorial?projection:undefined}
+        projection={projection}
         rosterId={rosterId}
         searchZone={tutorial&&editingOrder&&!editingReturn&&!lessonPlotted
           ?lessonOrder==='scout'?TRAINING_SEARCH

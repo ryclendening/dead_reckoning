@@ -5,7 +5,7 @@ import { placeInitialAsset, validateInitialPlacement } from '../game/campaignPla
 import { resetMapOrder } from '../game/mapPlanning'
 import { CommandShelf, PlanningChitRail, TopBar } from './Hud'
 import { calloutPosition } from './MapAnchor'
-import { TutorialGuide, tutorialLesson } from './TutorialGuide'
+import { campaignLesson, TutorialGuide, tutorialLesson } from './TutorialGuide'
 
 const noop = () => {}
 const draft = createTutorial()
@@ -186,5 +186,30 @@ describe('map callouts', () => {
     const tip = calloutPosition(done, phone, 254, 160, [roster, tools, { ...done, left: 0 }])
     expect(tip.endY).toBe(done.top)
     expect(tip.top + 160).toBe(done.top - 16)
+  })
+})
+
+describe('campaign tips', () => {
+  const state = { ...defaults, available: true, invalid: false }
+  it('points at a legal hex without practice objectives', () => {
+    const tip = campaignLesson({ ...state, match: draft })!
+    expect(validateInitialPlacement(draft, 'p-base', tip.anchor!)).toEqual([])
+    expect(tip.pages.join(' ')).not.toMatch(/practice|tutorial/i)
+  })
+  it('follows planning progress without forcing a training flight', () => {
+    expect(campaignLesson(state)?.control).toBe('.airfield-aircraft-count')
+    expect(campaignLesson({ ...state, rosterOpen: true })?.control).toContain('formation-chip')
+    expect(campaignLesson({ ...state, editing: raven })?.title).toBe('Scout the fog')
+    const editing = { ...raven, routeIngress: [home, TRAINING_SEARCH.position] }
+    expect(campaignLesson({ ...state, editing })?.control).toBe('.planning-done')
+    expect(campaignLesson({ ...state, editing, invalid: true })?.control).toBeUndefined()
+    expect(campaignLesson({ ...state, ready: true })?.control).toContain('shelf-primary')
+    expect(campaignLesson({ ...state, available: false })?.pages[0]).toContain('ground defenses')
+  })
+  it('stays silent during execution and distinguishes build previews', () => {
+    expect(campaignLesson({ ...state, match: { ...plan, phase: 'execute' } })).toBeUndefined()
+    const match = { ...plan, phase: 'adapt' as const }
+    expect(campaignLesson({ ...state, match })?.control).toBe('.adapt-next')
+    expect(campaignLesson({ ...state, match, building: 'sam', preview: true })?.control).toContain('placement-confirm')
   })
 })

@@ -12,6 +12,10 @@ This is the source of truth for behavior implemented in the current build. It re
 4. **Debrief** — Base health, payout, losses, and recovered intel stay visible beside the chronological feed on wide screens and above it on phones. Tap a report to focus its map location. Tap a numbered stack to fan out its symbols, then tap a symbol to select a report. The bottom action stays visible while the feed scrolls.
 5. **Resupply / Conclude** — Review the campaign outcome after Debrief. If the campaign continues, **Buy** opens the Resupply store. Spend cash on formation repairs, new fighter, recon, or bomber formations, one upgrade per eligible site or formation, or new sites. Single-player enters Resupply while the CPU makes its adaptation decisions in a background worker. Purchases remain available during adaptation. The next round opens once adaptation is ready. Starting the next round opens Plan immediately while the CPU prepares its orders in the background. Commit waits until those orders are ready. If the worker fails or takes more than 12 seconds, Resupply advances without CPU spending, or Plan commits hold orders for the CPU formations at their operating fields.
 
+### Campaign tips
+
+In single-player campaigns, a 25-second pause on the same step can bring up a tutorial-style card during deployment, planning, debrief or resupply. A gold pointer marks a suggested legal hex or relevant control when visible. Progress clears the card. Minimize it to keep **Show tip** available or choose **Mute tips** for the rest of the page session. Tips do not move the camera or restrict orders.
+
 ## Optional Tutorial
 
 **Play tutorial** opens four unsaved practice rounds. The scout, strike, and bomber rounds use a fixed coastal map. The air defense exercise starts with a different airfield in the highlands. The regular campaign stays paused, including any in-progress local execution. The header’s **Exit tutorial** control and the final **Finish tutorial** action return to the menu. Starting practice again begins a fresh deployment. The CPU makes no purchases. One opposing fighter flies in the air defense exercise, and enemy aircraft stay grounded in the other rounds.
@@ -335,6 +339,8 @@ Available fixtures:
 This log keeps only current net changes. Superseded intermediate states belong in git history.
 
 ### 2026-12-20
+
+- Added delayed campaign tips using the tutorial cards and map pointers. Hidden tabs reset the delay. Practice, online matches, debug scenarios and live execution receive no campaign tips.
 
 - Anchored tutorial tips to projected sites and actual controls, including the aircraft count, flight list, order controls, and phase actions. Moved the guide above the map and phase panels and added collision checks against floating controls.
 
