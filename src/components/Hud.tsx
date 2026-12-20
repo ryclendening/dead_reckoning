@@ -11,6 +11,7 @@ import { projectFriendlyUnitAt } from '../game/executionProjection'
 import { templateFor } from '../game/routeTemplates'
 import {DEBUG_SCENARIOS,DEBUG_SCENARIO_LABELS} from '../game/scenarios'
 import { CAMPAIGN_ROUND_LIMIT } from '../game/campaign'
+import { TUTORIAL_ROUNDS } from '../game/tutorial'
 import type { Asset, CombatEvent, DebugScenario, Phase, Point, ReconPosture, RoundResult, Squadron } from '../game/types'
 
 const ROLE_ICONS={fighter:Crosshair,recon:Eye,bomber:BombIcon}
@@ -49,7 +50,7 @@ export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot,
       <i className="rank-stripes" aria-hidden="true"/>
       <button type="button" className="menu-button" aria-label={menuLabel}
         title={menuLabel} onClick={onMenu}>{tutorial ? <X aria-hidden="true"/> : <Menu aria-hidden="true"/>}</button>
-      <span>Round {round}/{tutorial ? 2 : CAMPAIGN_ROUND_LIMIT}</span>
+      <span>Round {round}/{tutorial ? TUTORIAL_ROUNDS : CAMPAIGN_ROUND_LIMIT}</span>
     </div>
     <ol className="phase-track" aria-label="Round phases">
       {phases[phase] ? steps.map(([id, label], index) =>

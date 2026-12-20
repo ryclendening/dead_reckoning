@@ -53,7 +53,7 @@
 .game-frame[data-training="flight"] .planning-roster .formation-chip:enabled,
 .game-frame[data-training="escort"] .planning-escort,
 .game-frame[data-training="done"] .planning-done:enabled,
-.game-frame:is([data-training="scout"],[data-training="strike"]) .tutorial-guide button,
+.game-frame:is([data-training="scout"],[data-training="strike"],[data-training="bomb"]) .tutorial-guide button,
 .game-frame.phase-adapt[data-training] .tutorial-guide button {
   outline: 3px solid #ffbd58;
   outline-offset: -3px;

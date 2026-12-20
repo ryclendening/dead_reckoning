@@ -11,7 +11,7 @@ describe('campaign entry menu', () => {
       const html = renderToStaticMarkup(<App/>)
       expect(html).toContain('START NEW CAMPAIGN')
       expect(html).toContain('CPU DIFFICULTY')
-      expect(html).toContain('Play tutorial · 2 practice rounds')
+      expect(html).toContain('Play tutorial · 4 practice rounds')
       expect(html).not.toContain('CONTINUE CAMPAIGN')
       expect(html).not.toContain('Replace saved campaign?')
       expect(html).not.toContain('<canvas')

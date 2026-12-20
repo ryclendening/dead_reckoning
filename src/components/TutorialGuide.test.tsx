@@ -18,11 +18,11 @@ describe('tutorial coaching', () => {
     const header = renderToStaticMarkup(<TopBar tutorial phase="deploy" round={1} debugScenario="campaign"
       onDebugScenario={noop} onReboot={noop} onMenu={noop}/>)
     expect(header).toContain('Exit tutorial')
-    expect(header).toContain('Round 1/2')
+    expect(header).toContain('Round 1/4')
     expect(header).not.toMatch(/Reboot|Debug scenario/)
     const guide = renderToStaticMarkup(<TutorialGuide {...defaults} match={draft}/>)
     expect(guide).toContain('10 rounds')
-    expect(guide).toContain('no enemy fire')
+    expect(guide).toContain('air defense and bombing')
   })
 
   it('checks the actual radar links after placement', () => {
@@ -35,7 +35,7 @@ describe('tutorial coaching', () => {
 
   it('teaches recon, recovery, fighter protection and the transition to execution', () => {
     expect(renderToStaticMarkup(<TutorialGuide {...defaults}/>)).toContain('RAVEN 3')
-    expect(renderToStaticMarkup(<TutorialGuide {...defaults} editing={raven}/>)).toContain('Find zone')
+    expect(renderToStaticMarkup(<TutorialGuide {...defaults} editing={raven}/>)).toContain('Center on search area')
     const route = [home, TRAINING_SEARCH.position]
     const plotted = { ...raven, route, routeIngress: route }
     expect(renderToStaticMarkup(<TutorialGuide {...defaults} editing={plotted}/>)).toContain('Passive')
@@ -54,10 +54,10 @@ describe('tutorial coaching', () => {
     expect(renderToStaticMarkup(<TutorialGuide {...defaults} match={store} building="fob" preview/>)).toContain('Confirm build')
     const next = { ...plan, round: 2, enemyAssets: plan.enemyAssets.map(site => ({ ...site, intel: 'confirmed' as const, hidden: false })),
       playerAssets: [...plan.playerAssets, { ...plan.playerAssets[0], id: 'forward', kind: 'fob' as const }] }
-    expect(renderToStaticMarkup(<TutorialGuide {...defaults} match={next} editing={viper}/>)).toContain('Find target')
+    expect(renderToStaticMarkup(<TutorialGuide {...defaults} match={next} editing={viper}/>)).toContain('Center on target')
     const striker = { ...viper, mission: 'base-strike' as const, strikeTargetId: 'e-base' }
     expect(renderToStaticMarkup(<TutorialGuide {...defaults} match={next} editing={striker}/>)).toContain('Drag S')
-    expect(renderToStaticMarkup(<TutorialGuide {...defaults} match={next} editing={striker} returning/>)).toContain('Find FOB')
+    expect(renderToStaticMarkup(<TutorialGuide {...defaults} match={next} editing={striker} returning/>)).toContain('Center on FOB')
   })
 })
 

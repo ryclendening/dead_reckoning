@@ -8,9 +8,10 @@ import { distanceBetween, validateRecoveryPackage } from './forwardBasing'
 import { maxEscortRoute } from './escortRoute'
 import { flightRangeFor } from './flightRules'
 import { axialToPoint } from './hex'
+import { planBombingTarget } from './groundStrikePlanning'
 import { mapStrikeOrder, resetMapOrder } from './mapPlanning'
 import { RECON_GROUND_OBSERVATION_RANGE } from './siteObservation'
-import { createTutorial, trainingOrder, trainingOrderPlotted, forwardSiteHint, TRAINING_SEARCH, tutorialDebrief, tutorialOrderReady, tutorialStrikeRound } from './tutorial'
+import { createTutorial, createTutorialExercise, trainingOrder, trainingOrderPlotted, forwardSiteHint, TRAINING_SEARCH, TUTORIAL_BOMB_TARGETS, TUTORIAL_DEFENSE_ROUND, TUTORIAL_ROUNDS, tutorialDebrief, tutorialOrderReady, tutorialStrikeRound } from './tutorial'
 import type { MatchState, Point, Squadron } from './types'
 
 function deploy() {
@@ -41,7 +42,7 @@ function scout(plan: MatchState, point: Point) {
   return { ...raven, route, routeIngress: route, reconPosture: 'conservative' as const }
 }
 
-describe('two-round training mission', () => {
+describe('tutorial scout and strike rounds', () => {
   it('requires a confirmed recon waypoint in the marked zone without revealing a strike target', () => {
     const plan = deploy()
     expect(plan.phase).toBe('plan')
@@ -76,7 +77,7 @@ describe('two-round training mission', () => {
     expect(tutorialOrderReady({ ...next, squadrons: [{ ...order, strikeTargetId: 'e-radar' }] }, new Set(['viper']))).toBe(false)
     const done = fly(next, { ...order, plannedRecoveryFieldId: forward.id })
     expect(done.lastResult?.enemyBaseDamage).toBe(40)
-    expect(tutorialDebrief(done)).toBe('finish')
+    expect(tutorialDebrief(done)).toBe('defense')
     expect(tutorialDebrief({ ...done, lastResult: { ...done.lastResult!, enemyBaseDamage: 0 } })).toBe('retry')
     expect(done.playerAssets.find(site => site.id === forward.id)?.basedFormationIds).toContain(fighter.id)
     expect(groundStrikeTargets(createTutorial())).toEqual([])
@@ -108,6 +109,42 @@ describe('two-round training mission', () => {
     const order = mapStrikeOrder(next, fighter, confirmedStrikeTarget(next)!.id)!
     expect(fly(next, order).enemyBaseHealth).toBe(60)
   })
+})
+
+it('flies the two prepared defense orders into one dogfight with independently firing wingmen', () => {
+  const plan = createTutorialExercise(TUTORIAL_DEFENSE_ROUND)
+  const confirmed = new Set(plan.squadrons.map(flight => flight.id))
+  expect(plan.squadrons.map(flight => flight.mission)).toEqual(['forward-patrol', 'defensive-cap'])
+  expect(validateRecoveryPackage(plan, flightRangeFor, confirmed).valid).toBe(true)
+  const result = resolveRound(plan)
+  const dogfights = result.combatSequences.filter(sequence => sequence.kind === 'dogfight')
+  expect(dogfights).toHaveLength(1)
+  expect(dogfights[0].engagement?.sides).toEqual({ friendly: expect.arrayContaining(['viper', 'falcon']), hostile: ['red-fighter'] })
+  const guns = dogfights[0].exchanges.filter(exchange => exchange.weapon === 'gun')
+  expect(guns.some(shot => shot.attackerId === 'viper' && guns.some(wingman => wingman.attackerId === 'falcon' && wingman.time === shot.time))).toBe(true)
+  expect(guns.some(shot => shot.defenderId === 'falcon' && shot.probability?.modifiers.some(modifier => modifier.key === 'defensive-cap-cover'))).toBe(true)
+  expect(guns.some(shot => shot.attackerId === 'viper' && shot.probability?.modifiers.some(modifier => modifier.key === 'forward-patrol-attack'))).toBe(true)
+  expect(tutorialDebrief(applyRound(plan, result))).toBe('bomber')
+})
+
+it('requires a confirmed two-target bomber order and both impacts to finish practice', () => {
+  let plan = createTutorialExercise(TUTORIAL_ROUNDS)
+  const confirmed = new Set([plan.selectedId])
+  expect(trainingOrder(plan, confirmed)).toBe('bomb')
+  for (const target of TUTORIAL_BOMB_TARGETS) {
+    const bomber = planBombingTarget(plan, plan.selectedId, target)!
+    plan = { ...plan, squadrons: [{ ...bomber, sortieOrdered: true, plannedRecoveryFieldId: 'p-base' }] }
+  }
+  expect(trainingOrder(plan, new Set())).toBe('bomb')
+  expect(trainingOrder(plan, confirmed)).toBeUndefined()
+  expect(validateRecoveryPackage(plan, flightRangeFor, confirmed).valid).toBe(true)
+  const result = resolveRound(plan)
+  expect(result.weaponEffects.filter(effect => effect.kind === 'bomb').map(effect => [effect.targetId, effect.damage])).toEqual([
+    ['e-radar', 100], ['e-base', 50],
+  ])
+  expect(tutorialDebrief(applyRound(plan, result))).toBe('finish')
+  const missed = { ...result, weaponEffects: result.weaponEffects.filter(effect => effect.targetId !== 'e-radar') }
+  expect(tutorialDebrief(applyRound(plan, missed))).toBe('retry')
 })
 
 it('guides a real scout and escort through recovery and unlocks the second mission', () => {

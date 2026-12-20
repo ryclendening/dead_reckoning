@@ -1,6 +1,6 @@
 # Dead Reckoning: Current Gameplay State
 
-Last updated against the implementation: 2026-12-19
+Last updated against the implementation: 2026-12-20
 
 This is the source of truth for behavior implemented in the current build. It records the net gameplay state, not the sequence of designs that led to it. Use git history for superseded mechanics and earlier implementation notes.
 
@@ -14,11 +14,12 @@ This is the source of truth for behavior implemented in the current build. It re
 
 ## Optional Tutorial
 
-**Play tutorial** opens two unsaved practice rounds on a fixed coastal map. The regular campaign stays paused, including any in-progress local execution. The header’s **Exit tutorial** control and the final **Finish tutorial** action return to the menu. Starting practice again begins a fresh deployment. Enemy aircraft stay grounded, the training airfield has radar but no weapons, and the CPU makes no purchases.
+**Play tutorial** opens four unsaved practice rounds on a fixed coastal map. The regular campaign stays paused, including any in-progress local execution. The header’s **Exit tutorial** control and the final **Finish tutorial** action return to the menu. Starting practice again begins a fresh deployment. The CPU makes no purchases. One opposing fighter flies in the air defense exercise, and enemy aircraft stay grounded in the other rounds.
 
-1. **Deploy and scout.** Place the normal four sites. The guide checks which batteries link to radar. Tap the runway’s aircraft count, select RAVEN 3 from the side list, use **Find zone**, and place a recon waypoint inside the gold search ring. Choose **Done**, switch to VIPER 1 from the list, select RAVEN 3 under **Escort**, and confirm to enable **Commit round**. The ring is a training cue. Normal observation and landing rules still determine whether the base is confirmed.
-2. **Resupply and strike.** After recovery, review the site report and payout. Follow the highlighted **Buy → Ground → Forward base → Place** controls and confirm a legal site to unlock planning. **Find site** centers a suggested legal hex when one is available. In the second Plan, select VIPER 1, use **Find target** and tap the confirmed enemy airfield. **Find S** locates its release point. Confirm the strike to enable commitment. Landing forward is optional.
-3. **Finish.** Dealing base damage completes the tutorial. A missed reconnaissance or attack objective offers **Retry flight** from that round’s planning state. Standard campaigns retain the ten-round objective, normal opponents and unrestricted choice of legal orders.
+1. **Deploy and scout.** Place the normal four sites. The guide checks which batteries link to radar. Tap the runway’s aircraft count, select RAVEN 3 from the side list, use the guide’s **Center on search area** button to bring the gold ring into view, and tap inside the ring to place a recon waypoint. Choose **Done**, switch to VIPER 1 from the list, select RAVEN 3 under **Escort**, and confirm to enable **Commit round**. The ring is a training cue. Normal observation and landing rules still determine whether the base is confirmed.
+2. **Resupply and strike.** After recovery, review the site report and payout. Follow the highlighted **Buy → Ground → Forward base → Place** controls and confirm a legal site to unlock planning. **Center on suggested site** moves the map to a suggested legal hex when one is available. In the second Plan, select VIPER 1, use **Center on target** to bring the confirmed enemy airfield into view, then tap the airfield to select it for Ground Strike. **Center on release point** moves the map to the strike point; drag **S** inside the circle to adjust where VIPER fires. Confirm the strike to enable commitment. Landing forward is optional.
+3. **Compare fighter orders and watch a dogfight.** After damaging the runway, choose **Practice air defense**. Fresh fighters start with two prepared flight orders. Select FALCON 2 to see its Protect ring or VIPER 1 to see its Forward Patrol corridor and read how each order changes interception and hit chances. **Commit round** sends both against one opposing fighter. The live 2v1 demonstrates how two formations can fire separate bursts in the same volley.
+4. **Plan a bomber run.** Choose **Practice bombing** to start with BISON 1 and two confirmed targets. Tap the radar and the runway to add release points in order, then confirm and commit. The guide explains the target limit, release range, and vulnerability to fighters. Both bomb impacts unlock **Finish tutorial**. A missed reconnaissance or attack objective offers **Retry flight** from that round’s planning state.
 
 ## Online Player vs Player
 
@@ -333,6 +334,7 @@ This log keeps only current net changes. Superseded intermediate states belong i
 
 ### 2026-12-20
 
+- Extended practice to four rounds. Added a preset Protect and Forward Patrol comparison with a live 2v1 dogfight, then a separate bomber exercise where players assign and hit two confirmed targets.
 - Kept the selected runway’s aircraft in a side list while planning. Switching flights confirms valid routes without moving the camera. Resupply and locked online review retain the runway fan.
 - Guided practice now highlights the next control or map target and limits selections to the current task. Players confirm a scout, assign an escort from the same list, build a forward base and strike the confirmed runway. Regular campaign orders and spending are unchanged.
 

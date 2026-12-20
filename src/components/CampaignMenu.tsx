@@ -1,4 +1,5 @@
 import { CAMPAIGN_ROUND_LIMIT } from '../game/campaign'
+import { TUTORIAL_ROUNDS } from '../game/tutorial'
 import { useRef, useState } from 'react'
 import { ArrowRight, GraduationCap, Save } from 'lucide-react'
 import { ConfirmAction } from './ConfirmAction'
@@ -30,7 +31,7 @@ export function CampaignMenu({ saved, savedOnline = false, onContinueOnline, onC
       <h1 id="campaign-menu-title">DEAD<i className="rank-stripes" aria-hidden="true"/> RECKONING</h1>
       <p className="menu-intro">Find and destroy the enemy airfield in {CAMPAIGN_ROUND_LIMIT} rounds. Keep your own base standing.</p>
       {onTutorial && <button type="button" className="menu-tutorial" onClick={onTutorial}>
-        <GraduationCap aria-hidden="true"/>Play tutorial · {saved ? 'Keeps your save' : '2 practice rounds'}
+        <GraduationCap aria-hidden="true"/>Play tutorial · {saved ? 'Keeps your save' : `${TUTORIAL_ROUNDS} practice rounds`}
       </button>}
       {saved && <div className="menu-resume"><button type="button" onClick={onContinue}>
         {ended ? 'VIEW RESULTS' : 'CONTINUE CAMPAIGN'}
