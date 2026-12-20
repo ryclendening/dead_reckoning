@@ -11,6 +11,17 @@ function campaign():MatchState {
   return confirmCampaignSetup({...draft,setup:{...draft.setup!,stage:'review',placedAssetIds:[...draft.setup!.selectedAssetIds]}})
 }
 describe('competitive evaluation opponent contract',()=>{
+  it('orders the surviving recon without copying a destroyed predecessor into its slot',()=>{
+    const s=campaign()
+    const recon=s.squadrons.find(f=>f.role==='recon')!
+    s.squadrons.push({...recon,id:'reinforcement-recon-1'})
+    recon.strength=0
+    recon.aircraft=0
+    const orders=competitivePlayerOrders(s,'direct-rush').squadrons
+    expect(orders.map(f=>f.id)).toEqual(s.squadrons.map(f=>f.id))
+    expect(orders.find(f=>f.id===recon.id)?.sortieOrdered).toBe(false)
+    expect(orders.at(-1)?.sortieOrdered).toBe(true)
+  })
   it('scouts with fighters and does not change orders when hidden CPU state changes',()=>{
     const s=campaign(),changed=structuredClone(s)
     changed.cpu!.plan=undefined;changed.cpu!.logistics=999;changed.cpu!.sites=[]

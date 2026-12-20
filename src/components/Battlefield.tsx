@@ -12,7 +12,7 @@ import { GroundDamageEffect, GroundScorch } from './GroundDamageEffect'
 import { groundDamageAt } from './groundDamagePresentation'
 import { DogfightWake } from './DogfightWake'
 import { TerrainRelief, useTerrainRelief } from './TerrainRelief'
-import { aircraftCardData, assetCardData, flightActivityLabel } from '../game/unitCards'
+import { aircraftCardData, assetCardData, flightActivityLabel, usesCompactUnitCards } from '../game/unitCards'
 import { samStatusForPhase, SAM_MISSILES_PER_ROUND } from '../game/airDefense'
 import { defenseProfile, effectiveDefenseProfile, isOperationalSite, radarRange, type EffectiveDefenseProfile } from '../game/equipmentRules'
 import { formatDefenseRange } from './DefenseSiteDetails'
@@ -22,7 +22,7 @@ import { Billboard, Html, Line, MapControls, Text } from '@react-three/drei'
 import * as THREE from 'three'
 import type { MapControls as MapControlsImpl } from 'three-stdlib'
 import { EXECUTION_SECONDS } from '../game/engine'
-import { contactProjectionAt, observedGroundSiteIdsAt, projectEnemyGroundSite, projectGroundAssetAt, projectFriendlyUnitAt, projectHostileUnitAt, sampleUnitTrack, sampleUnitTrackForRender, unitTrackFor, type HostileUnitProjection } from '../game/executionProjection'
+import { contactProjectionAt, observedGroundSiteIdsAt, projectEnemyGroundSite, projectGroundAssetAt, projectFriendlyUnitAt, projectHostileUnitAt, sampleUnitTrackForRender, unitTrackFor, type HostileUnitProjection } from '../game/executionProjection'
 import { axialToPoint, HEX_RADIUS, snapToHex } from '../game/hex'
 import { deriveFogMaskSize, MAPPED_RADIUS, updateLiveFogMask, updatePersistentFogMask } from '../game/fog'
 import { fighterEngagementPresentationAt, openingPositionCuesAt, type OpeningPositionCue } from '../game/engagementPresentation'
@@ -40,7 +40,8 @@ import { groundAttackProfile } from '../game/strikeRules'
 import { aircraftModel, aircraftSilhouetteAtScale, reinforcementSilhouetteMaterial } from './aircraftModels'
 import { groundSiteMaterial, radarBase, radarPanel, runwayHeading, runwayModels, samModel } from './groundModels'
 import type { MapObservation } from '../game/fog'
-import { combatManeuver, combatWindow, headingAngle, sampledBank, weaponDisplay, weaponVisibleAt } from './graphicsPresentation'
+import { dogfightFlightAt, dogfightPose, dogfightShot, flightHeight, formationSlots, type DogfightFlight } from './dogfightMotion'
+import { headingAngle, sampledBank, weaponDisplay, weaponVisibleAt } from './graphicsPresentation'
 
 const friendly='#55d6df', amber='#d99a25', hostile='#de4f3f'
 const EMPTY_MAP_OBSERVATIONS:MapObservation[]=[]
@@ -360,27 +361,6 @@ function AircraftModel({role,enemy=false,reinforcement=false,openingPosition}:{r
   return <mesh geometry={silhouette?model.silhouette:model.model} material={silhouette?material:model.material} dispose={null}/>
 }
 
-const formationSlots:[number,number,number][]=[[0,0,.35],[-.57,0,-.045],[.57,0,-.045],[0,0,-.53]]
-function AircraftSlot({id,index,position,role,enemy,sceneClock,window,openingPosition}:{openingPosition?:OpeningPositionCue;id:string;index:number;position:[number,number,number];role:Squadron['role'];enemy:boolean;sceneClock:FrameClock;window?:{start:number;end:number}}){
-  const ref=useRef<THREE.Group>(null)
-  useFrame(()=>{
-    if(!ref.current)return
-    const maneuver=window?combatManeuver(`${id}:${index}`,sceneClock.time,window.start,window.end,.85):undefined
-    ref.current.position.set(position[0]+(maneuver?.x??0),position[1]+(maneuver?.lift??0),position[2]+(maneuver?.z??0))
-    ref.current.rotation.set(maneuver?.pitch??0,maneuver?.yaw??0,maneuver?.bank??0)
-  })
-  return <group ref={ref} position={position}><AircraftModel role={role} enemy={enemy} openingPosition={openingPosition}/></group>
-}
-
-function AircraftFormation({id,role,aircraft,enemy=false,sceneClock,window,openingPosition}:{openingPosition?:OpeningPositionCue;id:string;role:Squadron['role'];aircraft:number;enemy?:boolean;sceneClock:FrameClock;window?:{start:number;end:number}}){
-  const count=Math.max(0,Math.min(formationSlots.length,Math.round(aircraft)))
-  const slots: [number, number, number][] = count === 1 ? [[0, 0, 0]] : formationSlots.slice(0, count)
-  return <group>
-    {slots.map((position,index)=><AircraftSlot key={index} id={id} index={index} position={position} role={role} enemy={enemy} sceneClock={sceneClock} window={window} openingPosition={openingPosition}/>)}
-    {window && count > 0 ? <DogfightWake id={id} slots={slots} enemy={enemy} clock={sceneClock} combat={window}/> : null}
-  </group>
-}
-
 function SearchAreaOverlay({points,selected,tintColor}:{points:Point[];selected:boolean;tintColor?:string}){
   if(points.length<4)return null
   const minX=Math.min(...points.map(point=>point[0])),maxX=Math.max(...points.map(point=>point[0])),minZ=Math.min(...points.map(point=>point[1])),maxZ=Math.max(...points.map(point=>point[1]))
@@ -410,7 +390,7 @@ const actionLabel=flightActivityLabel
 function AircraftSmoke(){
   const ref=useRef<THREE.Group>(null)
   const age=useRef(0)
-  useFrame((_,delta)=>{age.current+=delta;if(!ref.current)return;ref.current.children.forEach((child,index)=>{const cycle=(age.current*.5+index*.34)%1;child.position.z=.36+cycle*.8;child.position.y=.02+Math.sin(age.current*2+index)*.035;const scale=.12+cycle*.24;child.scale.setScalar(scale);((child as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity=(1-cycle)*.46})})
+  useFrame((_,delta)=>{age.current+=delta;if(!ref.current)return;ref.current.children.forEach((child,index)=>{const cycle=(age.current*.5+index*.34)%1;child.position.z=-.36-cycle*.8;child.position.y=.02+Math.sin(age.current*2+index)*.035;const scale=.12+cycle*.24;child.scale.setScalar(scale);((child as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity=(1-cycle)*.46})})
   return <group ref={ref}>{[0,1,2].map(i=><mesh key={i}><sphereGeometry args={[.18,6,4]}/><meshBasicMaterial color="#34342f" transparent opacity={.38} depthWrite={false}/></mesh>)}</group>
 }
 
@@ -428,52 +408,109 @@ function ActivityGlyph3D({action}:{action:string}){
   </group></Billboard>
 }
 
-function Flight({squadron,route,frame,track,sceneClock,authoritativeSeconds,active,status,activeEvent,recoveryLabel,openingPosition,onInspect,selected=false}:{openingPosition?:OpeningPositionCue;selected?:boolean;onInspect?:()=>void;squadron:Squadron;route:Point[];frame?:UnitFrame;track?:UnitTrack;sceneClock:FrameClock;authoritativeSeconds:number;active:boolean;status:FlightStatus;activeEvent?:CombatEvent;recoveryLabel?:string}){
-  const ref=useRef<THREE.Group>(null)
-  const modelRef=useRef<THREE.Group>(null)
-  const reaction=useRef({id:'',age:2,kind:'none' as 'none'|'damage'|'strike'})
-  const curve=useMemo(()=>flightCurve(route,.6),[route])
-  const maneuverWindow=track?combatWindow(track.frames,sceneClock.time):undefined
-  const reactionEvent=activeEvent?.detail.includes(squadron.callsign)&&(airLossTitles.has(activeEvent.title)||airDamageTitles.has(activeEvent.title)||activeEvent.title==='WEAPONS IMPACT')?activeEvent:undefined
-  useEffect(()=>{if(reactionEvent&&reaction.current.id!==reactionEvent.id)reaction.current={id:reactionEvent.id,age:0,kind:reactionEvent.title==='WEAPONS IMPACT'?'strike':'damage'}},[reactionEvent])
-  useFrame((_,delta)=>{if(ref.current&&active&&frame){const renderFrame=sampleUnitTrackForRender(track,sceneClock.time,authoritativeSeconds)??frame;ref.current.position.set(renderFrame.position[0],.6,renderFrame.position[1]);ref.current.rotation.y=headingAngle(renderFrame.position,renderFrame.facing,ref.current.rotation.y)}if(!modelRef.current)return;reaction.current.age+=delta;const age=reaction.current.age;const window=track?combatWindow(track.frames,sceneClock.time):undefined;const maneuver=window?combatManeuver(squadron.id,sceneClock.time,window.start,window.end):{x:0,z:0,bank:0,pitch:0};const bank=Math.max(-.25,Math.min(.25,sampledBank(track?.frames??[],sceneClock.time,.24)+maneuver.bank));modelRef.current.position.x=0;modelRef.current.position.z=0;if(age<1.35){const fade=1-age/1.35;if(reaction.current.kind==='damage'){modelRef.current.rotation.z=bank+Math.sin(age*23)*.18*fade;modelRef.current.rotation.x=maneuver.pitch-Math.sin(age*9)*.08*fade;modelRef.current.position.y=Math.sin(age*18)*.055*fade}else{modelRef.current.rotation.z=bank+Math.sin(age*8)*.12*fade;modelRef.current.rotation.x=maneuver.pitch;modelRef.current.position.y=-Math.sin(Math.min(1,age*2.5)*Math.PI)*.13*fade}}else{modelRef.current.rotation.z=bank;modelRef.current.rotation.x=maneuver.pitch;modelRef.current.position.y=0}})
-  const damageEvent=reactionEvent&&(airLossTitles.has(reactionEvent.title)||airDamageTitles.has(reactionEvent.title))?reactionEvent:undefined
-  const formationLost=!!damageEvent&&airLossTitles.has(damageEvent.title)
-  const initialPosition=active&&frame?new THREE.Vector3(frame.position[0],.6,frame.position[1]):route.length>=2?flightPoint(curve,0):new THREE.Vector3(route[0]?.[0]??0,.6,route[0]?.[1]??0)
-  return <group ref={ref} visible={(!active||!!frame)&&!status.landed&&(status.aircraft>0||formationLost)} position={initialPosition}>
-    <group ref={modelRef}><AircraftFormation id={squadron.id} role={squadron.role} aircraft={Math.max(1,status.aircraft)} sceneClock={sceneClock} window={maneuverWindow} openingPosition={frame?.mode==='dogfighting'?openingPosition:undefined}/>{status.hasDamage?<AircraftSmoke/>:null}</group>
-    {active?<>
-      <ActivityGlyph3D action={status.action}/>
-      {recoveryLabel&&!status.landed?<Billboard position={[0,.64,0]} follow lockZ={false}><Text fontSize={.16} color="#9ee6a8" anchorX="center" outlineWidth={.01} outlineColor="#102015">LANDING AT {recoveryLabel}</Text></Billboard>:null}
-      {frame?<UnitCard3D data={aircraftCardData(squadron,frame,'friendly')!} selected={selected} color={friendly} position={[0,1.25,0]} onSelect={onInspect}/>:null}
-    </>:null}
-  </group>
+const compactDogfight = { cardX: .82, cardStep: .4, cardScale: 1.19, banner: 4.94, bannerStep: .51, bannerWidth: .72 }
+const desktopDogfight = { cardX: 1.06, cardStep: .73, cardScale: 1, banner: 5.33, bannerStep: .92, bannerWidth: 1 }
+
+function useDogfightLayout() {
+  return useThree(({ size }) => usesCompactUnitCards(size.width, size.height) ? compactDogfight : desktopDogfight)
 }
 
-function EnemyContact({flight,projection,status,track,sceneClock,authoritativeSeconds,activeEvent,openingPosition,onInspect,selected=false}:{openingPosition?:OpeningPositionCue;selected?:boolean;onInspect?:()=>void;flight:EnemyFlight;projection:HostileUnitProjection;status:FlightStatus;track?:UnitTrack;sceneClock:FrameClock;authoritativeSeconds:number;activeEvent?:CombatEvent}){
-  const ref=useRef<THREE.Group>(null)
-  const modelRef=useRef<THREE.Group>(null)
-  const reaction=useRef({id:'',age:2})
-  const hitEvent=(flight.role==='fighter'||flight.role==='bomber')&&activeEvent&&airLossTitles.has(activeEvent.title)&&activeEvent.detail.includes(flight.callsign)?activeEvent:undefined
-  useEffect(()=>{if(hitEvent&&reaction.current.id!==hitEvent.id)reaction.current={id:hitEvent.id,age:0}},[hitEvent])
-  const frame=projection.frame
-  const maneuverWindow=track?combatWindow(track.frames,sceneClock.time):undefined
-  const visibleRenderFrame=sampleUnitTrackForRender(track,sceneClock.time,authoritativeSeconds,{contactStart:projection.visibleSince})??frame
-  useFrame((_,delta)=>{const interpolated=sampleUnitTrackForRender(track,sceneClock.time,authoritativeSeconds,{contactStart:projection.visibleSince})??frame;if(ref.current){ref.current.position.set(interpolated.position[0],.6,interpolated.position[1]);ref.current.rotation.y=headingAngle(interpolated.position,interpolated.facing,ref.current.rotation.y)}if(!modelRef.current)return;reaction.current.age+=delta;const age=reaction.current.age;const window=track?combatWindow(track.frames,sceneClock.time):undefined;const maneuver=window?combatManeuver(flight.id,sceneClock.time,window.start,window.end):{x:0,z:0,bank:0,pitch:0};const bank=Math.max(-.25,Math.min(.25,sampledBank(track?.frames??[],sceneClock.time,.24)+maneuver.bank));modelRef.current.position.x=0;modelRef.current.position.z=0;if(age<1.35){const fade=1-age/1.35;modelRef.current.rotation.z=bank+Math.sin(age*24)*.22*fade;modelRef.current.rotation.x=maneuver.pitch-Math.sin(age*10)*.1*fade;modelRef.current.position.y=Math.sin(age*18)*.06*fade}else{modelRef.current.rotation.z=bank;modelRef.current.rotation.x=maneuver.pitch;modelRef.current.position.y=0}})
-  const visual=projection.visibility==='visual'
-  const contactColor=visual?hostile:amber
-  const contactLabel=`${projection.trackId} · ${projection.identityKnown?identifiedAircraftType(flight):'UNKNOWN AIRCRAFT'}`
-  const position=new THREE.Vector3(visibleRenderFrame.position[0],.6,visibleRenderFrame.position[1])
-  if(!visual)return <group ref={ref} visible={status.aircraft>0||!!hitEvent} position={position}>
-    <mesh rotation={[-Math.PI/2,0,Math.PI/4]}><planeGeometry args={[.72,.72]}/><meshBasicMaterial color={amber} transparent opacity={.58} depthWrite={false}/></mesh>
-    <Billboard position={[0,.56,0]} follow lockZ={false}><Text fontSize={.18} color={contactColor} anchorX="center" outlineWidth={.012} outlineColor="#100a03">{contactLabel}</Text></Billboard>
+function bannerHeight(layout: typeof desktopDogfight, friendlyCount: number, hostileCount: number) {
+  return layout.banner + layout.bannerStep * Math.max(0, friendlyCount - 1, hostileCount - 1)
+}
+
+interface FlightProps {
+  flight: Squadron | EnemyFlight
+  frame: UnitFrame
+  track?: UnitTrack
+  contact?: HostileUnitProjection
+  sceneClock: FrameClock
+  authoritativeSeconds: number
+  status: FlightStatus
+  activeEvent?: CombatEvent
+  recoveryLabel?: string
+  openingPosition?: OpeningPositionCue
+  onInspect?: () => void
+  selected?: boolean
+  dogfight?: DogfightFlight
+  cardRow: number
+}
+
+function Flight({ flight, frame, track, contact, sceneClock, authoritativeSeconds, status, activeEvent, recoveryLabel,
+  openingPosition, onInspect, selected, dogfight, cardRow }: FlightProps) {
+  const anchor = useRef<THREE.Group>(null)
+  const formation = useRef<THREE.Group>(null)
+  const aircraft = useRef<(THREE.Group | null)[]>([])
+  const layout = useDogfightLayout()
+  const enemy = !!contact
+  const radar = contact?.visibility === 'radar'
+  const count = Math.min(formationSlots.length, status.aircraft)
+  const reaction = useRef({ age: 2, strike: false })
+  const reactionEvent = activeEvent?.detail.includes(flight.callsign) && (airLossTitles.has(activeEvent.title)
+    || !enemy && (airDamageTitles.has(activeEvent.title) || activeEvent.title === 'WEAPONS IMPACT')) ? activeEvent : undefined
+  useEffect(() => {
+    if (reactionEvent) reaction.current = { age: 0, strike: reactionEvent.title === 'WEAPONS IMPACT' }
+  }, [reactionEvent])
+  useFrame((_, delta) => {
+    const time = sceneClock.time
+    const render = sampleUnitTrackForRender(track, time, authoritativeSeconds, contact ? { contactStart: contact.visibleSince } : undefined) ?? frame
+    anchor.current?.position.set(render.position[0], flightHeight, render.position[1])
+    const group = formation.current
+    if (!group) return
+    reaction.current.age += delta
+    if (dogfight && time >= dogfight.entry.time) {
+      group.position.set(0, 0, 0)
+      group.rotation.set(0, 0, 0)
+      for (let index = 0; index < count; index++) {
+        const jet = aircraft.current[index]
+        if (!jet) continue
+        const pose = dogfightPose(dogfight, index, time, render)
+        jet.position.set(pose.x, pose.y, pose.z)
+        jet.rotation.set(pose.pitch, pose.yaw, pose.bank, 'YXZ')
+      }
+      return
+    }
+    const { age, strike } = reaction.current
+    const fade = Math.max(0, 1 - age / 1.35)
+    const lift = strike ? -Math.sin(Math.min(1, age * 2.5) * Math.PI) * .13 : Math.sin(age * 18) * .055
+    const bank = sampledBank(track?.frames ?? [], time, .24) + Math.sin(age * (strike ? 8 : 23)) * (strike ? .12 : .18) * fade
+    group.position.set(render.position[0], flightHeight + lift * fade, render.position[1])
+    group.rotation.set(strike ? 0 : -Math.sin(age * 9) * .08 * fade, headingAngle(render.position, render.facing, group.rotation.y), bank, 'YXZ')
+    for (let index = 0; index < count; index++) {
+      const jet = aircraft.current[index]
+      if (!jet) continue
+      if (count === 1) jet.position.set(0, 0, 0)
+      else jet.position.set(...formationSlots[index])
+      jet.rotation.set(0, 0, 0)
+    }
+  })
+
+  if (status.landed || count <= 0) return null
+  if (radar) return <group ref={anchor} position={to3(frame.position, flightHeight)}>
+    <mesh rotation={[-Math.PI / 2, 0, Math.PI / 4]}><planeGeometry args={[.72,.72]}/><meshBasicMaterial color={amber} transparent opacity={.58} depthWrite={false}/></mesh>
+    <Billboard position={[0,.56,0]}><Text fontSize={.18} color={amber} anchorX="center" outlineWidth={.012} outlineColor="#100a03">{contact.trackId} · {contact.identityKnown ? identifiedAircraftType(flight) : 'UNKNOWN AIRCRAFT'}</Text></Billboard>
     <group position={[0,-.6,0]}><Ring radius={1.1} color={amber} opacity={.18}/></group>
   </group>
-  return <group ref={ref} visible={status.aircraft>0||!!hitEvent} position={position}>
-    <group ref={modelRef}><AircraftFormation id={flight.id} role={flight.role} aircraft={Math.max(1,status.aircraft)} enemy sceneClock={sceneClock} window={maneuverWindow} openingPosition={frame?.mode==='dogfighting'?openingPosition:undefined}/>{status.hasDamage?<AircraftSmoke/>:null}</group>
-    <UnitCard3D data={aircraftCardData(flight,frame,'visual',projection.trackId)!} selected={selected} color={contactColor} position={[0,1.36,0]} onSelect={onInspect}/>
-    <group position={[0,-.6,0]}><Ring radius={1.1} color={hostile} opacity={.3}/></group>
-  </group>
+  const card = <UnitCard3D data={aircraftCardData(flight, frame, enemy ? 'visual' : 'friendly', contact?.trackId)!}
+    selected={selected} color={enemy ? hostile : friendly} position={dogfight ? [0,0,0] : [0, enemy ? 1.36 : 1.25, 0]} onSelect={onInspect}/>
+  return <>
+    <group ref={formation}>
+      {formationSlots.slice(0, count).map((_, index) => <group key={index} ref={node => { aircraft.current[index] = node }}>
+        <AircraftModel role={flight.role} enemy={enemy} openingPosition={frame.mode === 'dogfighting' ? openingPosition : undefined}/>
+        {status.hasDamage && index === 0 ? <AircraftSmoke/> : null}
+      </group>)}
+    </group>
+    {dogfight ? <DogfightWake count={count} clock={sceneClock} flight={dogfight}/> : null}
+    <group ref={anchor} position={to3(frame.position, flightHeight)}>
+      {!enemy && !dogfight ? <ActivityGlyph3D action={status.action}/> : null}
+      {!dogfight && recoveryLabel ? <Billboard position={[0,.64,0]}><Text fontSize={.16} color="#9ee6a8" anchorX="center" outlineWidth={.01} outlineColor="#102015">LANDING AT {recoveryLabel}</Text></Billboard> : null}
+      {!dogfight ? card : null}
+      {!dogfight && enemy ? <group position={[0,-.6,0]}><Ring radius={1.1} color={hostile} opacity={.3}/></group> : null}
+    </group>
+    {dogfight ? <Billboard position={to3(dogfight.center, 4.05)}>
+      <group scale={layout.cardScale} position={[enemy ? layout.cardX : -layout.cardX, cardRow * layout.cardStep, 0]}>{card}</group>
+    </Billboard> : null}
+  </>
 }
 
 function ReinforcementFlight({call,progress}:{call:ReinforcementCall;progress:number}){
@@ -530,7 +567,8 @@ function EngagementCueBackdrop({meshRef}:{meshRef:{current:THREE.Mesh|null}}){
   </mesh>
 }
 
-function ActiveSequenceVisual({sequence,seconds,sceneClock,result}:{sequence:CombatSequence;seconds:number;sceneClock:FrameClock;result?:RoundResult}){
+function ActiveSequenceVisual({sequence,seconds,sceneClock}:{sequence:CombatSequence;seconds:number;sceneClock:FrameClock}){
+  const layout = useDogfightLayout()
   const eventText=useRef<THREE.Mesh>(null),labelText=useRef<THREE.Mesh>(null),contextText=useRef<THREE.Mesh>(null),shotText=useRef<THREE.Mesh>(null),backdrop=useRef<THREE.Mesh>(null)
   const presentation=sequence.kind==='dogfight'?fighterEngagementPresentationAt(sequence,seconds):undefined
   useFrame(()=>{
@@ -548,13 +586,11 @@ function ActiveSequenceVisual({sequence,seconds,sceneClock,result}:{sequence:Com
   if(sequence.kind==='flyby'){const exchange=sequence.exchanges[0];return <Billboard position={[sequence.location[0],1.25,sequence.location[1]]} follow lockZ={false}><Text fontSize={.16} color={exchange?.hit?'#ffcf62':'#d4d2c6'} anchorX="center" outlineWidth={.012} outlineColor="#080806">RETURN FIRE · {exchange?.hit?'HIT':'MISS'}</Text></Billboard>}
   if(sequence.kind==='pursuit')return <Billboard position={[sequence.location[0],1.35,sequence.location[1]]} follow lockZ={false}><Text fontSize={.22} color="#f4e7b1" anchorX="center" outlineWidth={.015} outlineColor="#080806">RECON UNDER PURSUIT</Text></Billboard>
   if(sequence.kind==='dogfight'&&presentation){
-    const positions=sequence.participantIds.map(id=>sampleUnitTrack(unitTrackFor(result,id),seconds)?.position).filter((point):point is Point=>Boolean(point))
-    const center=positions.length?[positions.reduce((sum,point)=>sum+point[0],0)/positions.length,positions.reduce((sum,point)=>sum+point[1],0)/positions.length] as Point:sequence.location
     const eventColor=presentation.eventCueTone==='neutral'?'#d4d2c6':'#f1c65b'
     const recentExchange=[...sequence.exchanges].reverse().find(exchange=>seconds>=exchange.time&&seconds<exchange.time+.7)
     const shotLabel=recentExchange?.probability?`${sequence.engagement.sides.friendly.includes(recentExchange.attackerId)?'FRIENDLY':'HOSTILE'} ${recentExchange.hit?'HIT':'MISS'} · ${recentExchange.hit?`${recentExchange.damage} DAMAGE · `:''}${Math.round(recentExchange.probability.finalHitProbability*100)}% SHOT`:undefined
     return <group>
-      <Billboard position={[center[0],3.6,center[1]]} follow lockZ={false}>
+      <Billboard position={to3(sequence.location, bannerHeight(layout, presentation.friendlyCount, presentation.hostileCount))} follow lockZ={false}>
         <EngagementCueBackdrop meshRef={backdrop}/>
         {presentation.eventCue&&presentation.eventCueOpacity>.05?<Text ref={eventText} position={[0,.21,0]} fontSize={.24} color={eventColor} fillOpacity={presentation.eventCueOpacity} anchorX="center" outlineWidth={.016} outlineColor="#080806" renderOrder={55}>{presentation.eventCue}</Text>:null}
         <Text ref={labelText} position={[0,-.055,0]} fontSize={.20} color="#f4e7b1" fillOpacity={presentation.presentationOpacity} anchorX="center" outlineWidth={.012} outlineColor="#080806" renderOrder={55}>{presentation.label}</Text>
@@ -587,9 +623,15 @@ function ActiveDogfightVisual({engagement}:{engagement:ActiveDogfightPresentatio
     const material=backdrop.current?.material as THREE.Material|undefined
     if(material){material.depthTest=false;material.depthWrite=false}
   })
-  const label=`${engagement.sides.friendly.length}V${engagement.sides.hostile.length} DOGFIGHT`
-  const context=engagement.mergedAt===undefined?'OPENING FIRE':'MERGED · ACTIVE'
-  return <group><Billboard position={[engagement.location[0],3.6,engagement.location[1]]} follow lockZ={false}><EngagementCueBackdrop meshRef={backdrop}/><Text ref={labelText} position={[0,.04,0]} fontSize={.2} color="#f4e7b1" anchorX="center" outlineWidth={.014} outlineColor="#080806" renderOrder={55}>{label}</Text><Text ref={contextText} position={[0,-.22,0]} fontSize={.14} color="#f1c65b" anchorX="center" outlineWidth={.01} outlineColor="#080806" renderOrder={55}>{context}</Text></Billboard></group>
+  const layout = useDogfightLayout()
+  const { friendly, hostile } = engagement.sides
+  const label = `${friendly.length}V${hostile.length} DOGFIGHT`
+  const context = engagement.mergedAt === undefined ? 'OPENING FIRE' : 'MERGED · ACTIVE'
+  return <Billboard position={to3(engagement.location, bannerHeight(layout, friendly.length, hostile.length))}>
+    <group scale={[layout.bannerWidth, .82, 1]}><EngagementCueBackdrop meshRef={backdrop}/></group>
+    <Text ref={labelText} position={[0,.08,0]} fontSize={.225} color="#f4e7b1" anchorX="center" outlineWidth={.014} outlineColor="#080806" renderOrder={55}>{label}</Text>
+    <Text ref={contextText} position={[0,-.2,0]} fontSize={.15} color="#f1c65b" anchorX="center" outlineWidth={.01} outlineColor="#080806" renderOrder={55}>{context}</Text>
+  </Billboard>
 }
 
 function friendlyStatusAt(squadron:Squadron,frame:UnitFrame|undefined,initialStrength?:number):FlightStatus{
@@ -655,6 +697,26 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
   const sceneClock=useSceneVisualClock(seconds,`${phase}:${executionResult?.round??'none'}`)
   const friendlyProjections=useMemo(()=>new globalThis.Map(phase==='execute'?squadrons.flatMap(squadron=>{const projection=projectFriendlyUnitAt(executionResult,squadron.id,seconds);return projection?[[squadron.id,projection] as const]:[]}):[]),[executionResult,phase,seconds,squadrons])
   const hostileProjections=useMemo(()=>new globalThis.Map(phase==='execute'?(executionResult?.enemyFlights??[]).flatMap(flight=>{const projection=projectHostileUnitAt(executionResult,flight.id,seconds);return projection?[[flight.id,projection] as const]:[]}):[]),[executionResult,phase,seconds])
+  const dogfights = new Map<string, DogfightFlight>()
+  const cardCounts = new Map<string, number>()
+  const visibleFlights = executing && executionResult ? [...squadrons, ...executionResult.enemyFlights].flatMap(flight => {
+    const contact = hostileProjections.get(flight.id)
+    const frame = contact?.frame ?? friendlyProjections.get(flight.id)?.frame
+    if (!frame) return []
+    const track = unitTrackFor(executionResult, flight.id)
+    const motion = track && contact?.visibility !== 'radar'
+      ? dogfightFlightAt(executionResult, track, seconds, !!contact, flight.role === 'bomber', contact?.visibleSince)
+      : undefined
+    let cardRow = 0
+    if (motion) {
+      // A final burst can still need the position of a just-destroyed jet.
+      dogfights.set(flight.id, motion)
+      const column = `${motion.engagementId}:${motion.enemy}`
+      cardRow = cardCounts.get(column) ?? 0
+      if (frame.aircraft > 0) cardCounts.set(column, cardRow + 1)
+    }
+    return [{ flight, frame, contact, track, motion, cardRow }]
+  }) : []
   const openingPositions=executing?openingPositionCuesAt(executionResult,seconds,(id,time)=>{
     if(friendlyProjections.has(id))return true
     if(time===seconds)return hostileProjections.get(id)?.visibility==='visual'
@@ -663,7 +725,7 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
   const selectedFrame=friendlyProjections.get(selected.id)?.frame
   const followSquadron=followId?squadrons.find(s=>s.id===followId):undefined
   const followFrame=followId?(friendlyProjections.get(followId)?.frame??hostileProjections.get(followId)?.frame):undefined
-  const followingDogfight=phase==='execute'&&followFrame?.mode==='dogfighting'
+  const followingDogfight = followId && dogfights.has(followId)
   const cameraFocus=focusPoint??(followId?(followFrame?.position??(phase==='execute'?undefined:followSquadron?.route[0])):undefined)
   const detectedEnemyIds=new Set(hostileProjections.keys())
   const knownEnemyAssetIds=new Set(assets.filter(asset=>!asset.hidden&&asset.intel==='confirmed').map(asset=>asset.id))
@@ -820,7 +882,7 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
     <directionalLight position={[-7,8,5]} color="#ffe8c6" intensity={2.5} castShadow shadow-mapSize={[1024,1024]} shadow-autoUpdate={phase!=='execute'} shadow-needsUpdate/>
     <TerrainRelief geometry={reliefGeometry}/>
     <FogOfWar geometry={reliefGeometry} mappedAreas={mappedAreas} observations={liveMapObservations} presentationBounds={resolvedPresentationBounds} friendlyTerritory={resolvedTerritory}/>
-    {placementValidator?<HexOverlay bounds={resolvedPlanningBounds} isValid={placementValidator} color={phase==='deploy'?'#d9dbc0':'#7ceaf0'} opacity={phase==='deploy'?.2:.42}/>:null}
+    {placementValidator?<HexOverlay bounds={resolvedPlanningBounds} isValid={placementValidator} color="#8bf5f7" opacity={.64}/>:null}
     <TerritoryOverlay territory={executing?friendlyTerritoryForAssets(resolvedTerritory,displayedPlayerAssets):resolvedTerritory} showFobPlacementReach={phase==='adapt'&&construction?.kind==='fob'}/>{phase==='deploy'&&placement?<PlacementHex position={placement.position} placed={positionedPlacementIds?.includes(placement.id)??false}/>:null}{construction&&constructionPoint?<ConstructionPlacementGhost kind={construction.kind} position={constructionPoint} valid={construction.isValid(constructionPoint)}/>:null}
     {aaaOrigin?<group position={to3(aaaOrigin,.17)}>
       <Ring radius={.54} color="#a9eee9" opacity={.48} dashed lineWidth={1.5}/>
@@ -867,19 +929,27 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
       return <Route key={s.id} squadron={s} selected returnRoute={returnRoute} recoveryLabel={field?.name}/>
     }):null}
     {phase==='plan'&&(showMissionPreview||plannedFormationIds.includes(selected.id))&&selected.protectedTargetId&&escortPreview?.targetId===selected.protectedTargetId?squadrons.filter(s=>s.id===selected.protectedTargetId).map(s=><Route key={`${s.id}-escort-preview`} squadron={s} selected={false} showPattern={false} escortRoute/>):null}
-    {squadrons.filter(s=>phase==='execute'&&friendlyProjections.has(s.id)).map(s=>{const plannedFieldId=recoveryById.get(s.id)?.plannedFieldId;const recoveryLabel=plannedFieldId?playerAssets.find(asset=>asset.id===plannedFieldId)?.name??'HOME BASE':undefined;const frame=friendlyProjections.get(s.id)?.frame,track=unitTrackFor(executionResult,s.id);const initialStrength=track?.frames[0]?.strength;return <Flight key={s.id} squadron={s} route={s.route} frame={frame} track={track} sceneClock={sceneClock} authoritativeSeconds={seconds} active selected={inspectedFlightId===s.id} onInspect={()=>onFlightInspect?.(s.id)} status={friendlyStatusAt(s,frame,initialStrength)} activeEvent={visibleActiveEvent} recoveryLabel={recoveryLabel} openingPosition={openingPositions?.get(s.id)}/>}) }
-    {phase==='execute'?executionResult?.enemyFlights.flatMap(f=>{const projection=hostileProjections.get(f.id);if(!projection)return [];const track=unitTrackFor(executionResult,f.id),initialStrength=track?.frames[0]?.strength;return [<EnemyContact key={f.id} flight={f} projection={projection} selected={inspectedFlightId===f.id} onInspect={()=>onFlightInspect?.(f.id)} status={enemyStatusAt(f,projection.frame,initialStrength)} track={track} sceneClock={sceneClock} authoritativeSeconds={seconds} activeEvent={visibleActiveEvent} openingPosition={openingPositions?.get(f.id)}/>]}):null}
+    {visibleFlights.map(({ flight, frame, contact, track, motion, cardRow }) => {
+      const initialStrength = track?.frames[0]?.strength
+      const plannedFieldId = recoveryById.get(flight.id)?.plannedFieldId
+      const status = 'initialAircraft' in flight ? enemyStatusAt(flight, frame, initialStrength) : friendlyStatusAt(flight, frame, initialStrength)
+      return <Flight key={flight.id} flight={flight} frame={frame} contact={contact} track={track} sceneClock={sceneClock}
+        authoritativeSeconds={seconds} status={status} activeEvent={visibleActiveEvent} selected={inspectedFlightId === flight.id}
+        onInspect={() => onFlightInspect?.(flight.id)} openingPosition={openingPositions?.get(flight.id)}
+        dogfight={motion} cardRow={cardRow}
+        recoveryLabel={!contact && plannedFieldId ? playerAssets.find(asset => asset.id === plannedFieldId)?.name ?? 'HOME BASE' : undefined}/>
+    })}
     {phase==='execute'?executionResult?.reinforcementCalls.map(call=><ReinforcementFlight key={call.id} call={call} progress={progress}/>):null}
     {executing?(executionResult?.combatSequences??[]).filter(sequence=>
       seconds>=sequence.start&&seconds<=sequence.end+(sequence.kind==='dogfight'?.7:0)&&enemyVisibleFor(sequence.participantIds)
-    ).map(sequence=><ActiveSequenceVisual key={sequence.id} sequence={sequence} seconds={seconds} sceneClock={sceneClock} result={executionResult}/>):null}
+    ).map(sequence=><ActiveSequenceVisual key={sequence.id} sequence={sequence} seconds={seconds} sceneClock={sceneClock}/>):null}
     {phase==='execute'?(executionResult?.activeDogfights??[]).filter(item=>enemyVisibleFor(item.participantIds)&&!(executionResult?.combatSequences??[]).some(sequence=>sequence.id===item.id)).map(item=><ActiveDogfightVisual key={item.id} engagement={item}/>):null}
     {phase==='execute'?replayWeaponEffects.flatMap(rawEffect=>{
       const site=rawEffect.kind==='aaa'&&!groundAssetsProjected?assets.find(asset=>asset.id===rawEffect.sourceId):undefined
       const hiddenSource=site?.lastObservedPosition&&!sameSitePosition(site.lastObservedPosition,site.position)
         &&!observedGroundSiteIdsAt(executionResult,rawEffect.start).has(site.id)
       const effect=hiddenSource?{...rawEffect,sourceId:'hostile-aircraft',from:rawEffect.to}:rawEffect
-      if(!weaponVisibleAt(effect,sceneClock.time)||!visibleWeaponEndpoint(effect.sourceId))return []
+      if(!visibleWeaponEndpoint(effect.sourceId)||(!weaponVisibleAt(effect,sceneClock.time)&&!weaponVisibleAt(effect,seconds)))return []
       const targetAuthorized=visibleWeaponEndpoint(effect.targetId)
       const launchOnly=effect.launchOnly||(!targetAuthorized&&effect.kind==='aaa'&&playerAssets.some(asset=>asset.id===effect.sourceId))
       if(!targetAuthorized&&!launchOnly)return []
@@ -888,7 +958,9 @@ function BattlefieldScene({squadrons,assets,playerAssets,mappedAreas,terrain,pre
       if(display==='impact'&&(effect.kind==='bomb'||effect.kind==='air-to-ground-missile'))return []
       const targetTrack=display==='full'&&(effect.kind==='sam'||effect.kind==='aaa')?unitTrackFor(executionResult,effect.targetId):undefined
       const hostileSource=hostileFlightIds.has(effect.sourceId)||assets.some(asset=>asset.id===rawEffect.sourceId)||effect.sourceId==='hostile-aircraft'
-      return <WeaponEffectVisual key={effect.id} effect={effect} seconds={seconds} sceneClock={sceneClock} targetTrack={targetTrack} targetContactStart={targetProjection?.visibleSince} display={display} hostile={hostileSource}/>
+      const dogfightTarget = dogfights.get(effect.targetId)
+      const shot = display === 'full' ? dogfightShot(effect, dogfights.get(effect.sourceId), dogfightTarget) : effect
+      return <WeaponEffectVisual key={effect.id} effect={shot} dogfightTarget={dogfightTarget} seconds={seconds} sceneClock={sceneClock} targetTrack={targetTrack} targetContactStart={targetProjection?.visibleSince} display={display} hostile={hostileSource}/>
     }):null}
     {scorchedSites.map(site=><GroundScorch key={site.id} site={site}/>)}
     {groundDamage.map(damage=><GroundDamageEffect key={damage.site.id} damage={damage} sceneClock={sceneClock} debrief={phase==='debrief'}/>)}

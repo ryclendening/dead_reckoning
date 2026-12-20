@@ -202,11 +202,11 @@ function projectResult(result: RoundResult, ownIds: Set<string>, opponentIds: Se
     finalDisposition: Object.fromEntries(Object.entries(sequence.finalDisposition).filter(([id]) => hasOwn(id)).map(([id, mode]) => [ownId(id), mode])),
     moraleBreakReason: undefined,
     exchanges: sequence.exchanges.filter(exchange => sequence.kind === 'strike' ||
-      authorizedParticipant(exchange.attackerId, exchange.time) && authorizedParticipant(exchange.defenderId, exchange.time)).map(exchange => {
+      authorizedParticipant(exchange.attackerId, exchange.time) && authorizedParticipant(exchange.defenderId, exchange.time)).map((exchange, shotIndex) => {
         const defenderFrame = hasOpponent(exchange.defenderId) ? contactTracks.find(track => track.unitId === ownId(exchange.defenderId))?.frames
           .filter(frame => frame.time <= exchange.time && visualFrame(exchange.defenderId, frame.time)).at(-1) : undefined
         return { ...exchange, probability: undefined, numericalAssessment: undefined,
-          id: `replay-shot-${Math.round(exchange.time * 20)}-${ownId(exchange.defenderId)}`,
+          id: `replay-shot-${index}-${shotIndex}`,
           attackerId: authorizedParticipant(exchange.attackerId, exchange.time) ? ownId(exchange.attackerId) : 'hostile-aircraft',
           defenderId: ownId(exchange.defenderId),
           ...(hasOpponent(exchange.defenderId) && !knownAssetIds.has(exchange.defenderId)
@@ -366,7 +366,13 @@ export function resolveOnlineRound(seats: [MatchState, MatchState], seed: number
     cpuReport: undefined,
   }
   reverse.combatSequences = reverse.combatSequences.map(sequence => sequence.kind === 'dogfight' ? ({ ...sequence,
-    engagement: { ...sequence.engagement, sides: { friendly: sequence.engagement.sides.hostile, hostile: sequence.engagement.sides.friendly } },
+    engagement: {
+      ...sequence.engagement,
+      sides: { friendly: sequence.engagement.sides.hostile, hostile: sequence.engagement.sides.friendly },
+      participants: sequence.engagement.participants.map(participant => ({
+        ...participant, side: participant.side === 'friendly' ? 'hostile' as const : 'friendly' as const,
+      })),
+    },
   }) : sequence)
   const aResult = {
     ...aProjection,

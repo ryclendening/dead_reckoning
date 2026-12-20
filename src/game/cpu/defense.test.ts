@@ -14,7 +14,8 @@ import { emptyEffects } from './actions'
 import type { MatchState, Point } from '../types'
 
 function fixture(angle=0, role:'fighter'|'recon'='fighter', seed=7301):MatchState {
-  const s=createMatch(seed,'hard'),p=(r:number):Point=>[Math.cos(angle)*r,Math.sin(angle)*r]
+  // Rotate a fixed land corridor independently of the campaign terrain generator.
+  const s=createMatch(seed,'hard',false),p=(r:number):Point=>[Math.cos(angle)*r,Math.sin(angle)*r]
   return {...s,round:2,phase:'adapt',enemyBaseHealth:40,playerBaseHealth:100,
     enemyAssets:s.enemyAssets.filter(a=>a.kind==='base').map(a=>({...a,position:[0,0],health:40})),
     playerAssets:s.playerAssets.filter(a=>a.kind==='base').map(a=>({...a,position:p(20)})),

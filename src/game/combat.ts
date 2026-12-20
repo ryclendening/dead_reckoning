@@ -26,7 +26,6 @@ export const FIGHTER_PATROL_ATTACK_DELTA=.1
 export const FIGHTER_PATROL_EXPOSURE_DELTA=.06
 export const FIGHTER_CAP_DEFENSE_DELTA=-.12
 export const FIGHTER_NUMERICAL_THRESHOLDS={overwhelming:1.75,advantaged:1.25,disadvantaged:.8,overmatched:.57}
-export const FIGHTER_NUMERICAL_HIT_MODIFIERS:Record<FighterNumericalAdvantage,number>={overwhelming:.1,advantaged:.05,even:0,disadvantaged:-.05,overmatched:-.1}
 export interface FighterHitProbabilityModifier {
   source:'position'|'numbers'|'formation-condition'|'mission'
   key:string
@@ -62,12 +61,12 @@ export function calculateFighterSidePower(participants:Array<{strength:number}>)
   return participants.reduce((total,participant)=>total+Math.max(0,Math.min(100,participant.strength))/100,0)
 }
 
-/** Evaluates bounded numerical advantage without consuming simulation RNG. */
+/** Describes the relative strength of the two sides for combat reports. */
 export function evaluateFighterNumericalAdvantage(attackerPower:number,defenderPower:number):FighterNumericalAssessment{
   const attacker=Math.max(0,attackerPower),defender=Math.max(0,defenderPower)
   const forceRatio=defender>0?attacker/defender:attacker>0?FIGHTER_NUMERICAL_THRESHOLDS.overwhelming:1
   const classification: FighterNumericalAdvantage=forceRatio>=FIGHTER_NUMERICAL_THRESHOLDS.overwhelming?'overwhelming':forceRatio>=FIGHTER_NUMERICAL_THRESHOLDS.advantaged?'advantaged':forceRatio>FIGHTER_NUMERICAL_THRESHOLDS.disadvantaged?'even':forceRatio>FIGHTER_NUMERICAL_THRESHOLDS.overmatched?'disadvantaged':'overmatched'
-  return {attackerPower:attacker,defenderPower:defender,forceRatio,classification,hitProbabilityDelta:FIGHTER_NUMERICAL_HIT_MODIFIERS[classification]}
+  return {attackerPower:attacker,defenderPower:defender,forceRatio,classification}
 }
 
 export function selectFighterOpeningAttacker(first:{id:string;evaluation:FighterPositionalEvaluation},second:{id:string;evaluation:FighterPositionalEvaluation},tieRoll:number):string{

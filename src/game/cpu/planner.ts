@@ -25,7 +25,7 @@ export function createCpuState(home: Point, difficulty: CpuDifficulty = 'medium'
 
 export function planCpu(view:CpuPlanningView):CpuPlan {
   const work:RouteWork={expansions:0,rejected:[]},packages=generateActions(view,work)
-  const decision=choosePackage(view,packages,work.rejected,work.expansions,work.routeCache?.values()),orders=decision.package.orders
+  const decision=choosePackage(view,packages,work.rejected,work.expansions,work.routeCache?.values(),'plan'),orders=decision.package.orders
   const striker=orders.find(o=>o.sortieOrdered!==false&&(o.mission==='base-strike'||o.role==='bomber'&&o.mission==='bomb'))
   const fighter=orders.find(o=>o.role==='fighter'&&o.sortieOrdered!==false)??orders.find(o=>o.role==='fighter')!
   const objective=striker?'strike':fighter.protectedTargetId?'escort':fighter.mission==='forward-patrol'?'patrol':'defend'

@@ -10,6 +10,7 @@ interface CampaignSetupPanelProps {
   match: MatchState
   onContinue: () => void
   placementId?: string
+  placementHint?: string
   onSelectPlacement?: (id: string) => void
   online?: boolean
   busy?: boolean
@@ -18,7 +19,7 @@ interface CampaignSetupPanelProps {
 }
 
 export function CampaignSetupPanel({
-  match, onContinue, placementId, onSelectPlacement, online = false,
+  match, onContinue, placementId, placementHint, onSelectPlacement, online = false,
   busy = false, locked = false, opponentLocked = false,
 }: CampaignSetupPanelProps) {
   const setup = match.setup
@@ -29,8 +30,13 @@ export function CampaignSetupPanel({
   const placedCount = sites.filter(site => setup?.placedAssetIds.includes(site.id)).length
   const requiredCount = SETUP_REQUIRED_ASSET_IDS.length
   const ready = !setup || placedCount === requiredCount
+  const active = sites.find(site => site.id === placementId)
+  const name = active?.kind === 'base' ? 'airfield' : active?.kind === 'radar' ? 'radar' : active?.kind.toUpperCase()
+  const moving = active && setup?.placedAssetIds.includes(active.id)
   const status = locked ? opponentLocked ? 'Both sides locked' : 'Waiting for opponent'
-    : ready && setup ? 'Tap a hex to move' : 'Tap a marked hex'
+    : busy ? 'Saving placement…'
+    : ready ? 'Select a site to move it, or start planning.'
+    : name ? `Tap a marked hex to ${moving ? 'move' : 'place'} your ${name}.` : 'Tap a marked hex.'
 
   return <section className="phase-panel deployment-strip" aria-label="Site placement">
     <nav className="deployment-sites" aria-label="Starting sites">
@@ -42,15 +48,15 @@ export function CampaignSetupPanel({
           aria-label={placed ? `${label}, placed` : label} aria-pressed={!locked && placementId === site.id}
           disabled={locked || busy} onClick={() => onSelectPlacement?.(site.id)}>
           <Icon aria-hidden="true"/>
-          <span>{site.kind === 'base' ? 'Airfield' : label}</span>
+          <span>{site.kind === 'base' ? 'Airfield' : site.kind === 'radar' ? 'Radar' : label}</span>
           {placed ? <Check className="site-placed-cue" aria-hidden="true"/> : null}
         </button>
       })}
     </nav>
     <div className="phase-panel-footer">
-      <div className="deployment-status">
-        {setup ? <b aria-live="polite">{placedCount}/{requiredCount} placed</b> : null}
-        {errors[0] && !locked ? <small role="alert">{errors[0]}</small> : <small>{status}</small>}
+      <div className="deployment-status" aria-live="polite">
+        {setup ? <b>{placedCount}/{requiredCount} placed</b> : null}
+        {(errors[0] || placementHint) && !locked ? <small role="alert">{errors[0] ?? placementHint}</small> : <small>{status}</small>}
       </div>
       <button type="button" className="phase-primary" disabled={locked || busy || !ready || errors.length > 0} onClick={onContinue}>
         {locked ? 'Deployment locked' : online ? 'Lock deployment' : 'Plan round 1'}

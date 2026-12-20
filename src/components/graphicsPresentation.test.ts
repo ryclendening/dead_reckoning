@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {authorizedWeaponTarget,combatManeuver,combatWindow,headingAngle,sampledBank,weaponPath,weaponTangent,weaponTrail,weaponDisplay,weaponVisibleAt,weaponVisualLifecycle} from './graphicsPresentation'
+import {authorizedWeaponTarget,headingAngle,sampledBank,weaponPath,weaponTangent,weaponTrail,weaponDisplay,weaponVisibleAt,weaponVisualLifecycle} from './graphicsPresentation'
 import type {UnitTrack,WeaponEffect} from '../game/types'
 
 const effect=(kind:WeaponEffect['kind'],hit=true):WeaponEffect=>({id:`${kind}-${hit}`,kind,sourceId:'blue',targetId:'red',start:1,end:2,from:[0,0],to:[0,10],hit,damage:hit?10:0})
@@ -12,26 +12,10 @@ describe('frame-rate graphics math',()=>{
     expect(headingAngle([2,2],[2,2],.7)).toBe(.7)
   })
 
-  it('keeps deterministic combat maneuvers bounded and blended at engagement edges',()=>{
-    expect(combatManeuver('viper',10,10,20)).toMatchObject({blend:0,x:0,z:0,bank:0,pitch:0})
-    const a=combatManeuver('viper',12,10,20),b=combatManeuver('viper',12,10,20)
-    expect(a).toEqual(b)
-    expect(Math.abs(a.x)).toBeLessThanOrEqual(.19)
-    expect(Math.abs(a.z)).toBeLessThanOrEqual(.13)
-    expect(Math.abs(a.bank)).toBeLessThanOrEqual(.16)
-    expect(combatManeuver('viper',20.55,10,20).blend).toBe(0)
-  })
-
-  it('keeps a live combat window open and selects later engagements independently',()=>{
-    const frame=(time:number,mode:'following-route'|'dogfighting')=>({time,position:[0,0] as [number,number],facing:[Math.sin(time*.2),Math.cos(time*.2)] as [number,number],mode,strength:100,morale:80,aircraft:4,traveledDistance:0})
-    expect(combatWindow([frame(0,'following-route'),frame(1,'dogfighting')],1)).toEqual({start:1,end:Infinity})
-    const frames=[frame(0,'following-route'),frame(1,'dogfighting'),frame(2,'following-route'),frame(4,'dogfighting'),frame(5,'following-route')]
-    expect(combatWindow(frames,4.2)).toEqual({start:4,end:5})
-    expect(combatManeuver('viper',4.99,4,5).blend).toBe(1)
-    expect(combatManeuver('viper',5,4,5).blend).toBeCloseTo(1)
-    expect(combatManeuver('viper',5.275,4,5).blend).toBeCloseTo(.5)
-    expect(combatManeuver('viper',5.55,4,5).blend).toBe(0)
-    expect(Math.abs(sampledBank(frames,1.5))).toBeLessThanOrEqual(.18)
+  it('limits bank on normal route turns',()=>{
+    const frame = (time:number) => ({time, position:[0,0] as [number, number], facing:[Math.sin(time), Math.cos(time)] as [number,number],
+      mode:'following-route' as const, strength:100, morale:80, aircraft:4, traveledDistance:0})
+    expect(Math.abs(sampledBank([frame(1),frame(2)],1.5))).toBeLessThanOrEqual(.18)
   })
 
   it('aims ground strikes at reported coordinates and offsets air-defense and air combat misses',()=>{

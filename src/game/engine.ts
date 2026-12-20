@@ -10,8 +10,8 @@ import { fighterIsResponsibleFor, mayContinueMissionPursuit, nearestResponsibleC
 import { decideReaction } from './reactionLifecycle'
 import { BASE_STRIKE_RANGE, ENEMY_TARGETING_THRESHOLD, groundStrikeTargets, isCampaign } from './campaign'
 import { patrolLoopStart, validateGroundStrikeOrder, validateStrikeGeometry, validateBomberOrder, validateBomberOrderForPlayer } from './routeTemplates'
-import { groundAttackDamage } from './strikeRules'
-import { facingAfterMove } from './heading'
+import { GROUND_ATTACK_IMPACT_SECONDS, groundAttackDamage } from './strikeRules'
+import { facingAfterMove, headingAngle } from './heading'
 import { aircraftAtStrength, EXECUTION_SECONDS, MAX_FLIGHT_DISTANCE, flightRangeFor, flightSpeedFor, missionDistance, routeDistance } from './flightRules'
 import { aircraftSensorRange, aircraftType } from './aircraftTypes'
 import { routeFuelCost, segmentFuelCost, terrainKnownWithin } from './terrain'
@@ -31,6 +31,8 @@ export const RADAR_RANGE=RADAR_BASE_RANGE
 const MAX_EXECUTION_SECONDS=90
 const FIGHTER_MERGE_RANGE=1.2
 const FIGHTER_INTERCEPT_DASH=1.5
+const DOGFIGHT_OPENING_GUN_DELAY = .35
+const DOGFIGHT_GUN_COOLDOWN = .7
 export const REINFORCEMENT_OPTIONS:Record<ReinforcementType,{label:string;scoreCost:number;commandCost:number;reserveCost:number;summary:string}>={
   'alert-cap':{label:'ALERT FIGHTERS',scoreCost:3,commandCost:1,reserveCost:1,summary:'Vector a reserve pair to the current fighter contact.'},
   'replacement-flight':{label:'REPLACEMENT FLIGHT',scoreCost:4,commandCost:1,reserveCost:1,summary:'Restore one observed combat loss for the next round.'},
@@ -108,7 +110,7 @@ function enemyFlights(state:MatchState):EnemyFlight[]{if(isCampaign(state)&&stat
   {id:'red-recon',callsign:'SPECTER',role:'recon',aircraft:isolatedTwoVsOne||fobScenario?0:2,initialAircraft:isolatedTwoVsOne||fobScenario?0:2,strength:isolatedTwoVsOne||fobScenario?0:100,morale:70,status:isolatedTwoVsOne||fobScenario?'destroyed':'enroute',target:'base',route:fighterRecon?[enemyBase,toward(.25),toward(.72),friendlyBase,toward(.72),toward(.25),enemyBase]:isCampaign(state)?[enemyBase,state.world.friendlyTerritory.center,enemyBase]:[enemyBase,toward(.3),reconTurn,toward(.38),reconTurn,toward(.3),enemyBase],detectionWindows:[]},
 ]}
 function damage(unit:{strength?:number;morale?:number;aircraft:number;maxAircraft?:number;initialAircraft?:number},amount:number,updateAircraft=true){const before=unit.aircraft;const max=unit.maxAircraft??unit.initialAircraft??before;unit.strength=Math.max(0,strengthOf(unit)-amount);if(updateAircraft)unit.aircraft=aircraftFor(unit.strength,max);unit.morale=Math.max(0,(unit.morale??70)-8-(updateAircraft&&unit.aircraft<before?18:0));return {before,after:unit.aircraft,strength:unit.strength,morale:unit.morale}}
-function weapon(id:string,kind:WeaponKind,sourceId:string,targetId:string,time:number,from:Point,to:Point,hit:boolean,amount:number):WeaponEffect{const travel=(kind==='air-to-ground-missile'||kind==='bomb') ? .6 : kind==='gun'||kind==='aaa' ? .34 : kind==='sam' ? 1.05 : .62;return {id,kind,sourceId,targetId,start:time,end:time+travel,from,to,hit,damage:amount}}
+function weapon(id:string,kind:WeaponKind,sourceId:string,targetId:string,time:number,from:Point,to:Point,hit:boolean,amount:number):WeaponEffect{const travel=(kind==='air-to-ground-missile'||kind==='bomb') ? GROUND_ATTACK_IMPACT_SECONDS : kind==='gun'||kind==='aaa' ? .34 : kind==='sam' ? 1.05 : .62;return {id,kind,sourceId,targetId,start:time,end:time+travel,from,to,hit,damage:amount}}
 
 function dogfight(round:number,index:number,friendly:Squadron,hostile:EnemyFlight,location:Point,start:number,seed:number,add:(tone:CombatEvent['tone'],title:string,detail:string,position?:Point,time?:number)=>void){
   const initialFriendly={strength:strengthOf(friendly),aircraft:friendly.aircraft},initialHostile={strength:strengthOf(hostile),aircraft:hostile.aircraft}
@@ -194,8 +196,8 @@ interface OpeningAttack {attackerId:string;defenderId:string;hit:boolean;probabi
 interface ActiveEngagement {
   id:string;kind:EngagementKind;attacker:SimUnit;target:SimUnit;location:Point;start:number;nextExchange:number;exchanges:CombatExchange[];effects:WeaponEffect[]
   participants:SimUnit[];initialParticipants:Record<string,{strength:number;aircraft:number}>;joinedAt:Record<string,number>;exitedAt:Record<string,number>
-  positionalAssessments:FighterPositionalAssessment[];openingAttack?:OpeningAttack;mergedAt?:number
-  nextSide:'friendly'|'hostile';sideAttackCursor:Record<'friendly'|'hostile',number>
+  positionalAssessments:FighterPositionalAssessment[];openingPursuerId?:string;openingAttack?:OpeningAttack;mergedAt?:number
+  gunReadyAt:Map<string,number>
 }
 interface EngagementUpdate {active?:ActiveEngagement;roll:number;sequence?:CombatSequence;effects:WeaponEffect[];released:SimUnit[]}
 interface PendingImpact {effect:WeaponEffect;impactTime:number;exchange:CombatExchange;pursuit?:ActiveEngagement}
@@ -272,7 +274,7 @@ function fighterAssessment(participant:SimUnit,opponent:SimUnit,time:number):Fig
   return {evaluatedAt:time,participantId:participant.id,opponentId:opponent.id,classification:evaluation.classification,participantPosition:[...participant.position] as Point,participantHeading,opponentPosition:[...opponent.position] as Point,opponentHeading,evaluation}
 }
 
-function createActiveEngagement(id:string,kind:EngagementKind,attacker:SimUnit,target:SimUnit,time:number,transition:TransitionUnit,add:AddCombatEvent){
+function createActiveEngagement(id:string,kind:EngagementKind,attacker:SimUnit,target:SimUnit,time:number,transition:TransitionUnit,add:AddCombatEvent,openingPursuerId?:string){
   const rule=engagementRuleFor(attacker,target)
   if(!rule||rule.kind!==kind||terminal(attacker)||terminal(target)||distance(attacker.position,target.position)>rule.startRange)return undefined
   const location:Point=[(attacker.position[0]+target.position[0])/2,(attacker.position[1]+target.position[1])/2]
@@ -283,20 +285,31 @@ function createActiveEngagement(id:string,kind:EngagementKind,attacker:SimUnit,t
     if(attacker.friendly&&attacker.mode!=='intercepting')return undefined
     transition(attacker,'attacking-recon',time,'recon-intercept',target.id,'visual');add(attacker.friendly?'friendly':'danger','RECON UNDER PURSUIT',`${attacker.callsign} pursues ${target.callsign}; weapons fire only while the recon flight remains in close range.`,location,time)
   }
-  return {id,kind,attacker,target,location,start:time,nextExchange:time,exchanges:[],effects:[],participants:[attacker,target],initialParticipants:{[attacker.id]:{strength:attacker.strength,aircraft:attacker.aircraft},[target.id]:{strength:target.strength,aircraft:target.aircraft}},joinedAt:{[attacker.id]:time,[target.id]:time},exitedAt:{},positionalAssessments,nextSide:fighterSide(attacker),sideAttackCursor:{friendly:0,hostile:0}} satisfies ActiveEngagement
+  return {id,kind,attacker,target,location,start:time,nextExchange:time,exchanges:[],effects:[],participants:[attacker,target],initialParticipants:{[attacker.id]:{strength:attacker.strength,aircraft:attacker.aircraft},[target.id]:{strength:target.strength,aircraft:target.aircraft}},joinedAt:{[attacker.id]:time,[target.id]:time},exitedAt:{},positionalAssessments,openingPursuerId,gunReadyAt:new Map<string,number>()} satisfies ActiveEngagement
 }
 
 function joinDogfightEngagement(engagement:ActiveEngagement,joiner:SimUnit,target:SimUnit,time:number,transition:TransitionUnit,add:AddCombatEvent){
   if(engagement.kind!=='dogfight'||engagement.participants.some(participant=>participant.id===joiner.id)||!engagement.participants.some(participant=>participant.id===target.id)||fighterSide(joiner)===fighterSide(target)||!['fighter','bomber'].includes(joiner.role)||!['fighter','bomber'].includes(target.role)||joiner.mode==='recovering'||joiner.mode==='stranded'||terminal(joiner)||terminal(target)||distance(joiner.position,target.position)>FIGHTER_MERGE_RANGE)return false
   engagement.participants.push(joiner);engagement.initialParticipants[joiner.id]={strength:joiner.strength,aircraft:joiner.aircraft};engagement.joinedAt[joiner.id]=time
+  engagement.gunReadyAt.set(joiner.id, time + DOGFIGHT_GUN_COOLDOWN)
   engagement.positionalAssessments.push(fighterAssessment(joiner,target,time),fighterAssessment(target,joiner,time))
   transition(joiner,'dogfighting',time,'dogfight-join',target.id,'visual')
   add(joiner.friendly?'friendly':'danger','FIGHTER JOINS DOGFIGHT',`${joiner.callsign} reaches the merge and joins the shared engagement.`,engagement.location,time)
   return true
 }
 
-function updateDogfightEngagement(engagement:ActiveEngagement,time:number,roll:number,_index:number,transition:TransitionUnit,add:AddCombatEvent):EngagementUpdate{
-  if(time<engagement.nextExchange)return {active:engagement,roll,effects:[],released:[]}
+function beginDogfightGunfire(engagement:ActiveEngagement, mergeTime:number, firstShooter:SimUnit) {
+  engagement.mergedAt = mergeTime
+  const firstBurst = mergeTime + DOGFIGHT_OPENING_GUN_DELAY
+  const answer = firstBurst + DOGFIGHT_OPENING_GUN_DELAY
+  for (const participant of engagement.participants) {
+    const readyAt = participant === firstShooter ? firstBurst : answer
+    engagement.gunReadyAt.set(participant.id, Math.max(readyAt, engagement.gunReadyAt.get(participant.id) ?? 0))
+  }
+}
+
+function updateDogfightEngagement(engagement:ActiveEngagement,time:number,roll:number,transition:TransitionUnit,add:AddCombatEvent):EngagementUpdate{
+  if(engagement.mergedAt===undefined&&time<engagement.nextExchange)return {active:engagement,roll,effects:[],released:[]}
   const living=(side:'friendly'|'hostile')=>engagement.participants.filter(participant=>fighterSide(participant)===side&&!terminal(participant)&&participant.strength>0)
   const destroyParticipant=(participant:SimUnit,reason:string,at=time)=>{participant.strength=0;participant.morale=0;participant.aircraft=0;engagement.exitedAt[participant.id]=at;transition(participant,'destroyed',at,reason)}
   const completeIfResolved=():EngagementUpdate|undefined=>{
@@ -313,12 +326,14 @@ function updateDogfightEngagement(engagement:ActiveEngagement,time:number,roll:n
     const engagementRecord=createFighterEngagementRecord({start:engagement.start,end:time,phases,positionalAssessments:engagement.positionalAssessments,participants:participantRecords})
     return {roll,effects:engagement.effects,released:survivors,sequence:{id:engagement.id,kind:'dogfight',participantIds:[...engagementRecord.sides.friendly,...engagementRecord.sides.hostile],location:engagement.location,start:engagement.start,end:time,exchanges:engagement.exchanges,finalDisposition,engagement:engagementRecord}}
   }
-  if(!engagement.openingAttack){
+  if(engagement.mergedAt===undefined&&!engagement.openingAttack){
     const [firstAssessment,secondAssessment]=engagement.positionalAssessments
-    const fighterParticipants=engagement.participants.filter(participant=>participant.role==='fighter')
-    if(!fighterParticipants.length){engagement.mergedAt=time;engagement.nextExchange=time+.35;add('danger','DOGFIGHT MERGED',`${living('friendly').length} friendly and ${living('hostile').length} hostile formations enter sustained combat.`,engagement.location,time);return {active:engagement,roll,effects:[],released:[]}}
+    const fighterParticipants=[engagement.attacker,engagement.target].filter(participant=>participant.role==='fighter')
+    if(!fighterParticipants.length){beginDogfightGunfire(engagement,time,engagement.attacker);add('danger','DOGFIGHT MERGED',`${living('friendly').length} friendly and ${living('hostile').length} hostile formations enter sustained combat.`,engagement.location,time);return {active:engagement,roll,effects:[],released:[]}}
     roll+=1
-    const openingAttackerId=fighterParticipants.length===1?fighterParticipants[0].id:selectFighterOpeningAttacker({id:firstAssessment.participantId,evaluation:firstAssessment.evaluation},{id:secondAssessment.participantId,evaluation:secondAssessment.evaluation},rand(roll))
+    const openingAttackerId = engagement.openingPursuerId ?? (fighterParticipants.length === 1
+      ? fighterParticipants[0].id
+      : selectFighterOpeningAttacker({id:firstAssessment.participantId,evaluation:firstAssessment.evaluation},{id:secondAssessment.participantId,evaluation:secondAssessment.evaluation},rand(roll)))
     const openingAttacker=engagement.participants.find(participant=>participant.id===openingAttackerId)!
     const openingDefender=openingAttacker.id===engagement.attacker.id?engagement.target:engagement.attacker
     const attackerAssessment=engagement.positionalAssessments.find(assessment=>assessment.participantId===openingAttacker.id)!
@@ -329,10 +344,13 @@ function updateDogfightEngagement(engagement:ActiveEngagement,time:number,roll:n
     engagement.openingAttack={attackerId:openingAttacker.id,defenderId:openingDefender.id,hit:resolved.hit,probability:resolved.probability,impactTime,resolved:false}
     engagement.effects.push(weapon(`weapon-opening-${engagement.id}`, 'air-to-air-missile',openingAttacker.id,openingDefender.id,time,[...openingAttacker.position] as Point,[...openingDefender.position] as Point,resolved.hit,FIGHTER_OPENING_MISSILE_DAMAGE))
     engagement.nextExchange=impactTime
-    add(openingAttacker.friendly?'friendly':'danger','OPENING MISSILE',`${openingAttacker.callsign} takes ${attackerAssessment.classification.toUpperCase()} initiative and fires before the merge.`,engagement.location,time)
+    const openingAction = engagement.openingPursuerId
+      ? 'closes the intercept and fires first.'
+      : `takes ${attackerAssessment.classification.toUpperCase()} initiative and fires before the merge.`
+    add(openingAttacker.friendly?'friendly':'danger','OPENING MISSILE',`${openingAttacker.callsign} ${openingAction}`,engagement.location,time)
     return {active:engagement,roll,effects:[],released:[]}
   }
-  if(!engagement.openingAttack.resolved){
+  if(engagement.openingAttack&&!engagement.openingAttack.resolved){
     const openingAttacker=engagement.participants.find(participant=>participant.id===engagement.openingAttack!.attackerId)!
     const openingDefender=engagement.participants.find(participant=>participant.id===engagement.openingAttack!.defenderId)!
     const amount=engagement.openingAttack.hit?FIGHTER_OPENING_MISSILE_DAMAGE:0
@@ -340,22 +358,58 @@ function updateDogfightEngagement(engagement:ActiveEngagement,time:number,roll:n
     engagement.exchanges.push({id:`${engagement.id}-opening`,time:engagement.openingAttack.impactTime,attackerId:openingAttacker.id,defenderId:openingDefender.id,weapon:'air-to-air-missile',damage:amount,moraleDamage:amount*.6,hit:engagement.openingAttack.hit,position:engagement.location,targetStrength:applied.strength,targetMorale:applied.morale,probability:engagement.openingAttack.probability,resolution:'probability',phase:'opening-fire'})
     engagement.openingAttack.resolved=true
     if(openingDefender.strength<=0){destroyParticipant(openingDefender,'opening-fire-loss',engagement.openingAttack.impactTime);add(openingAttacker.friendly?'friendly':'danger','OPENING-FIRE KILL',`${openingAttacker.callsign} destroys ${openingDefender.callsign} before the merge.`,engagement.location,engagement.openingAttack.impactTime);const completed=completeIfResolved();if(completed)return completed}
-    engagement.mergedAt=engagement.openingAttack.impactTime;engagement.nextExchange=engagement.openingAttack.impactTime+.35;add('danger','DOGFIGHT MERGED',`${living('friendly').length} friendly and ${living('hostile').length} hostile formations enter sustained combat.`,engagement.location,engagement.openingAttack.impactTime);return {active:engagement,roll,effects:[],released:[]}
+    let firstShooter = engagement.attacker
+    if (engagement.openingPursuerId && !terminal(openingDefender)) {
+      const position = openingDefender.position
+      const bearing = headingAngle(position, openingAttacker.position, headingAngle(position, openingDefender.facing))
+      openingDefender.facing = [position[0] + Math.sin(bearing), position[1] + Math.cos(bearing)]
+      firstShooter = openingDefender
+    }
+    beginDogfightGunfire(engagement, engagement.openingAttack.impactTime, firstShooter)
+    add('danger','DOGFIGHT MERGED',`${living('friendly').length} friendly and ${living('hostile').length} hostile formations enter sustained combat.`,engagement.location,engagement.openingAttack.impactTime)
+    return {active:engagement,roll,effects:[],released:[]}
   }
-  const actingSide=living(engagement.nextSide).length?engagement.nextSide:engagement.nextSide==='friendly'?'hostile':'friendly'
-  const attackers=living(actingSide);const defenders=living(actingSide==='friendly'?'hostile':'friendly')
-  if(!attackers.length||!defenders.length){const completed=completeIfResolved();if(completed)return completed;return {active:engagement,roll,effects:[],released:[]}}
-  const attacker=attackers[engagement.sideAttackCursor[actingSide]%attackers.length];engagement.sideAttackCursor[actingSide]+=1
-  const defender=[...defenders].sort((left,right)=>left.strength-right.strength||engagement.joinedAt[left.id]-engagement.joinedAt[right.id]||left.id.localeCompare(right.id))[0]
-  engagement.nextSide=actingSide==='friendly'?'hostile':'friendly'
-  roll+=1
-  // Inverting the existing seeded value preserves the prior `rand(seed) > .31`
-  // behavior while exposing the conventional `roll < probability` record.
-  const numerical=evaluateFighterNumericalAdvantage(calculateFighterSidePower(attackers),calculateFighterSidePower(defenders));const resolved=resolveFighterHitProbability({baseHitProbability:attacker.role==='bomber'?.35:FIGHTER_SUSTAINED_GUN_HIT_PROBABILITY,modifiers:attacker.role==='bomber'?[]:[{source:'numbers',key:numerical.classification,delta:numerical.hitProbabilityDelta},...fighterMissionModifiers(attacker,defender)]},1-rand(roll));const amount=resolved.hit?(attacker.role==='bomber'?6:22):0
-  const applied=resolved.hit?damage(defender,amount,false):{strength:defender.strength,morale:defender.morale};const exchangeId=`${engagement.id}-fight-${engagement.exchanges.length}`;engagement.exchanges.push({id:exchangeId,time,attackerId:attacker.id,defenderId:defender.id,weapon:'gun',damage:amount,moraleDamage:amount*.6,hit:resolved.hit,position:engagement.location,targetStrength:applied.strength,targetMorale:applied.morale,probability:resolved.probability,numericalAssessment:numerical,resolution:'probability',phase:'merged'});const gunBurst=weapon(`weapon-${exchangeId}`,'gun',attacker.id,defender.id,time,[...attacker.position] as Point,[...defender.position] as Point,resolved.hit,amount);gunBurst.end=time;engagement.effects.push(gunBurst);engagement.nextExchange=time+.35
-  if(defender.strength<=0){destroyParticipant(defender,'dogfight-loss',time);add(attacker.friendly?'friendly':'danger','FIGHTER FORMATION LOST',`${attacker.callsign} destroys ${defender.callsign}; the shared engagement continues if both sides remain.`,engagement.location,time)}
-  const completed=completeIfResolved();if(completed)return completed
-  return {active:engagement,roll,effects:[],released:[]}
+  const completed = completeIfResolved()
+  if (completed) return completed
+  const ready = engagement.participants.filter(unit => !terminal(unit) && unit.strength > 0
+    && (engagement.gunReadyAt.get(unit.id) ?? Infinity) <= time + 1e-9)
+  if (!ready.length) return {active:engagement,roll,effects:[],released:[]}
+
+  const weakest = (units:SimUnit[]) => units.sort((left,right) => left.strength - right.strength
+    || engagement.joinedAt[left.id] - engagement.joinedAt[right.id] || left.id.localeCompare(right.id))[0]
+  const friendly = living('friendly'), hostile = living('hostile')
+  const friendlyTarget = weakest(hostile), hostileTarget = weakest(friendly)
+  const friendlyPower = calculateFighterSidePower(friendly), hostilePower = calculateFighterSidePower(hostile)
+  const friendlyNumbers = evaluateFighterNumericalAdvantage(friendlyPower, hostilePower)
+  const hostileNumbers = evaluateFighterNumericalAdvantage(hostilePower, friendlyPower)
+
+  // Every formation ready at the start of the tick can fire, even if another burst destroys it this tick.
+  for (const attacker of ready) {
+    const defender = attacker.friendly ? friendlyTarget : hostileTarget
+    const bomber = attacker.role === 'bomber'
+    const resolved = resolveFighterHitProbability({
+      baseHitProbability: bomber ? .35 : FIGHTER_SUSTAINED_GUN_HIT_PROBABILITY,
+      modifiers: bomber ? [] : fighterMissionModifiers(attacker, defender),
+    }, 1-rand(++roll))
+    const amount = resolved.hit ? Math.min(defender.strength, bomber ? 6 : 22) : 0
+    if (amount > 0) damage(defender, amount, false)
+    const exchangeId = `${engagement.id}-fight-${engagement.exchanges.length}`
+    engagement.exchanges.push({
+      id:exchangeId,time,attackerId:attacker.id,defenderId:defender.id,weapon:'gun',damage:amount,
+      moraleDamage:amount*.6,hit:resolved.hit,position:engagement.location,targetStrength:defender.strength,targetMorale:defender.morale,
+      probability:resolved.probability,numericalAssessment:attacker.friendly ? friendlyNumbers : hostileNumbers,
+      resolution:'probability',phase:'merged',
+    })
+    const gunBurst = weapon(`weapon-${exchangeId}`,'gun',attacker.id,defender.id,time,[...attacker.position],[...defender.position],resolved.hit,amount)
+    gunBurst.end = time
+    engagement.effects.push(gunBurst)
+    engagement.gunReadyAt.set(attacker.id, time + DOGFIGHT_GUN_COOLDOWN)
+    if (amount > 0 && defender.strength <= 0) {
+      destroyParticipant(defender,'dogfight-loss',time)
+      add(attacker.friendly?'friendly':'danger','FIGHTER FORMATION LOST',`${attacker.callsign} destroys ${defender.callsign}.`,engagement.location,time)
+    }
+  }
+  return completeIfResolved() ?? {active:engagement,roll,effects:[],released:[]}
 }
 
 function updatePursuitEngagement(engagement:ActiveEngagement,time:number,roll:number,_round:number,_index:number,transition:TransitionUnit,add:AddCombatEvent,queueImpact:QueueImpact):EngagementUpdate{
@@ -393,7 +447,7 @@ function updatePursuitEngagement(engagement:ActiveEngagement,time:number,roll:nu
 }
 
 function updateAirEngagement(engagement:ActiveEngagement,time:number,roll:number,round:number,index:number,transition:TransitionUnit,add:AddCombatEvent,queueImpact:QueueImpact){
-  return engagement.kind==='dogfight'?updateDogfightEngagement(engagement,time,roll,index,transition,add):updatePursuitEngagement(engagement,time,roll,round,index,transition,add,queueImpact)
+  return engagement.kind==='dogfight'?updateDogfightEngagement(engagement,time,roll,transition,add):updatePursuitEngagement(engagement,time,roll,round,index,transition,add,queueImpact)
 }
 
 function activeDogfightPresentation(engagement:ActiveEngagement):ActiveDogfightPresentation{
@@ -550,7 +604,7 @@ function* simulateRoundTicks(input:MatchState, recordOpponentView:boolean):Gener
     const debugDisableTime=state.debugScenario==='fob-stranded'?14:4
     if(!debugFieldDisabled&&time>=debugDisableTime&&(state.debugScenario==='fob-divert'||state.debugScenario==='fob-stranded')){const fob=playerAssets.find(asset=>asset.id==='p-fob-1');if(fob){playerAssets=setAirfieldOperational(playerAssets,fob.id,false);debugFieldDisabled=true;add('danger','FORWARD BASE UNUSABLE',`${fob.name??'Forward base'} can no longer accept aircraft.`,fob.position,time)}}
     // 1-2: fixed speed motion and fuel reserve.
-    const strikeLegs=new Map(units.map(unit=>[unit.id,{position:[...unit.position] as Point,waypoint:unit.waypoint,following:unit.mode==='following-route',mode:unit.mode}]))
+    const strikeLegs=new Map(units.map(unit=>[unit.id,{position:[...unit.position] as Point,waypoint:unit.waypoint,following:unit.mode==='following-route',mode:unit.mode,targetId:unit.targetId}]))
     for(const u of units){if(terminal(u)||u.mode==='dogfighting')continue;const ownAssets=u.friendly?playerAssets:assets;let recoveryField=ownAssets.find(asset=>asset.id===u.recoveryFieldId)
       if((u.friendly||cpuActive)&&u.mode!=='stranded'&&recoveryField&&!isOperationalAirfield(recoveryField)){releaseClaim(u);const alternate=nearestReachableAlternate({playerAssets:ownAssets,squadrons:u.friendly?squadrons:state.cpu!.formations,terrain:state.world.terrain},u.id,u.position,flightRangeFor(u.source)-u.traveled,recoveryField.id,fieldClaims);if(alternate){u.recoveryFieldId=alternate.id;u.diverted=true;u.returnWaypoint=undefined;claim(u,alternate.id);recoveryField=alternate;transition(u,'recovering',time,'recovery-field-unusable');if(u.friendly)add('warning','RECOVERY DIVERSION',`${u.callsign} diverts to ${alternate.name??(alternate.kind==='base'?'HOME BASE':'FORWARD BASE')}.`,u.position,time)}else{u.strandedCenter=[u.position[0]-.35,u.position[1]];u.strandedAngle=0;transition(u,'stranded',time,'no-reachable-recovery');if(u.friendly)add('danger','NO RECOVERY FIELD',`${u.callsign} has no reachable operational recovery field and will be lost at fuel exhaustion.`,u.position,time)}}
       const home=recoveryField?.position??(u.friendly?base:enemyBase)
@@ -737,24 +791,43 @@ function* simulateRoundTicks(input:MatchState, recordOpponentView:boolean):Gener
     const activeDogfightFor=(fighter:SimUnit)=>activeEngagements.find(engagement=>engagement.kind==='dogfight'&&engagement.participants.includes(fighter))
     const interruptPursuit=(fighter:SimUnit)=>{const pursuit=activeEngagements.find(engagement=>engagement.kind==='pursuit'&&engagement.attacker.id===fighter.id);if(!pursuit)return;activeEngagements=activeEngagements.filter(item=>item!==pursuit);if(!terminal(pursuit.attacker))transition(pursuit.attacker,'following-route',time,'pursuit-interrupted-by-combat');sequences.push({id:pursuit.id,kind:'pursuit',participantIds:[pursuit.attacker.id,pursuit.target.id],location:pursuit.location,start:pursuit.start,end:time,exchanges:pursuit.exchanges,finalDisposition:{[pursuit.attacker.id]:terminal(pursuit.attacker)?'destroyed':'enroute',[pursuit.target.id]:terminal(pursuit.target)?'destroyed':pursuit.target.mode==='recovering'?'rtb':'enroute'}});effects.push(...pursuit.effects);add('warning','PURSUIT INTERRUPTED',`${fighter.callsign} breaks from ${pursuit.target.callsign} to answer direct fighter contact.`,fighter.position,time)}
 
-    // A direct pass joins an existing fight even without an intercept order.
-    // Resolve nearby fights in distance order with stable formation IDs.
-    const latePairs=fighterPairs.filter(([a,b])=>Boolean(activeDogfightFor(a))!==Boolean(activeDogfightFor(b)))
-    latePairs.sort(([a,b],[c,d])=>distance(a.position,b.position)-distance(c.position,d.position)||a.id.localeCompare(c.id)||b.id.localeCompare(d.id))
-    for(const [a,b] of latePairs){
-      const left=activeDogfightFor(a),right=activeDogfightFor(b)
-      if(Boolean(left)===Boolean(right))continue
-      const engagement=left??right
-      if(!engagement)continue
-      const [joiner,target]=left?[b,a]:[a,b]
-      interruptPursuit(joiner)
-      if(!engagedUnitIds().has(joiner.id))joinDogfightEngagement(engagement,joiner,target,time,transition,add)
+    // Join close contacts before opening another fight. Repeat because a new joiner
+    // can bring another opposing formation into range of the same engagement.
+    const nearestPairs=[...fighterPairs].sort(([a,b],[c,d])=>distance(a.position,b.position)-distance(c.position,d.position)||a.id.localeCompare(c.id)||b.id.localeCompare(d.id))
+    const joinNearbyFighters = () => {
+      let joined: boolean
+      do {
+        joined = false
+        for (const [a,b] of nearestPairs) {
+          const left = activeDogfightFor(a), right = activeDogfightFor(b)
+          if (Boolean(left) === Boolean(right)) continue
+          const engagement = left ?? right
+          if (!engagement) continue
+          const [joiner,target] = left ? [b,a] : [a,b]
+          interruptPursuit(joiner)
+          if (!engagedUnitIds().has(joiner.id) && joinDogfightEngagement(engagement,joiner,target,time,transition,add)) joined = true
+        }
+      } while (joined)
+    }
+    joinNearbyFighters()
+    // An intercept acquired on the same tick as direct contact has not flown a chase.
+    const wasPursuing = (fighter:SimUnit, target:SimUnit) => {
+      const previous = strikeLegs.get(fighter.id)
+      return previous?.mode === 'intercepting' && previous.targetId === target.id
+        && fighter.mode === 'intercepting' && fighter.targetId === target.id
     }
     for(const [a,b] of fighterPairs){
       if(activeDogfightFor(a)||activeDogfightFor(b))continue
       interruptPursuit(a)
       interruptPursuit(b)
-      if(engagedUnitIds().has(a.id)||engagedUnitIds().has(b.id))continue;const started=createActiveEngagement(`dogfight-${state.round}-${engagementSerial++}`,'dogfight',a,b,time,transition,add);if(started)activeEngagements.push(started)
+      if(engagedUnitIds().has(a.id)||engagedUnitIds().has(b.id))continue
+      const aPursuing = wasPursuing(a,b), bPursuing = wasPursuing(b,a)
+      const openingPursuerId = aPursuing === bPursuing ? undefined : aPursuing ? a.id : b.id
+      const started=createActiveEngagement(`dogfight-${state.round}-${engagementSerial++}`,'dogfight',a,b,time,transition,add,openingPursuerId)
+      if(started){
+        activeEngagements.push(started)
+        joinNearbyFighters()
+      }
     }
 
     // Voluntary friendly pursuit and unavoidable hostile visual pursuit use
@@ -776,7 +849,7 @@ function* simulateRoundTicks(input:MatchState, recordOpponentView:boolean):Gener
       effects.push(effect)
       if(hit&&cpuActive&&!source.friendly)cpuStrikeReleases.push({sourceId:source.id,targetId:target.id,damage:amount,releasedAt:time})
       const exchange:CombatExchange={id:`strike-${state.round}-${source.id}${suffix}`,time,attackerId:source.id,defenderId:target.id,weapon:kind,damage:amount,moraleDamage:0,hit,position:[...aim],targetStrength:hit?target.health:report?.health??0,targetMorale:0}
-      pendingImpacts.push({effect,impactTime:time+.6,exchange})
+      pendingImpacts.push({effect,impactTime:effect.end,exchange})
       add(source.friendly?'friendly':'danger',kind==='bomb'?'BOMB RELEASED':source.friendly?'GROUND STRIKE LAUNCHED':'ENEMY STRIKE INBOUND',kind==='bomb'?`${source.callsign} releases a bomb against ${target.name??target.kind.toUpperCase()}.`:`${source.callsign} releases an air-to-ground missile.`,source.friendly?source.position:undefined,time)
     }
     for(const unit of units){
@@ -814,8 +887,10 @@ function* simulateRoundTicks(input:MatchState, recordOpponentView:boolean):Gener
         if(!aim)continue
         if(target.health<=0&&sameSitePosition(aim,target.position)){unit.bombReleased?.add(assignment.routeIndex);add('warning','BOMB TARGET DESTROYED',`${target.name??target.kind.toUpperCase()} was destroyed before ${unit.callsign} reached its release point.`,unit.friendly?unit.position:undefined,time);continue}
         const releasePoint=closestPointOnSegment(followingLeg,unit.position,aim)
+        // The anchor tolerance can trigger a tick before arrival. Keep the
+        // release pending until the bomber actually passes the waypoint.
         if(distance(releasePoint,aim)<=2.001)launchStrike(unit,target,'bomb',releasePoint,assignment.routeIndex)
-        else{unit.bombReleased?.add(assignment.routeIndex);add('warning','BOMB RELEASE MISSED',`${unit.callsign} passed outside the delivery range for ${target.name??target.kind.toUpperCase()}.`,unit.friendly?unit.position:undefined,time)}
+        else if(unit.waypoint>assignment.routeIndex){unit.bombReleased?.add(assignment.routeIndex);add('warning','BOMB RELEASE MISSED',`${unit.callsign} passed outside the delivery range for ${target.name??target.kind.toUpperCase()}.`,unit.friendly?unit.position:undefined,time)}
       }
     }
     for(const unit of units.filter(item=>item.role==='bomber'&&(item.source as Squadron).mission==='bomb')){

@@ -4,8 +4,9 @@ import { AdditiveBlending, ConeGeometry, CylinderGeometry, IcosahedronGeometry, 
 import type { FrameClock } from '../game/frameClock'
 import { sampleUnitTrackForRender } from '../game/executionProjection'
 import { impactParticleFragment, impactParticleGeometry, impactParticleVertex, updateImpactParticles } from './impactParticles'
-import type { Point, UnitTrack, WeaponEffect } from '../game/types'
-import { authorizedWeaponTarget, clamp01, stableUnitPhase, weaponPath, weaponTangent, weaponTrail, weaponVisualLifecycle, type WeaponDisplay } from './graphicsPresentation'
+import { dogfightPosition, type DogfightFlight } from './dogfightMotion'
+import type { Point, UnitTrack } from '../game/types'
+import { authorizedWeaponTarget, clamp01, stableUnitPhase, weaponPath, weaponTangent, weaponTrail, weaponVisualLifecycle, type RenderWeapon, type WeaponDisplay } from './graphicsPresentation'
 
 const tracerGeometry = new CylinderGeometry(.65, 1, 1, 6, 1, true)
 const projectileGeometry = new ConeGeometry(.075, .3, 6)
@@ -14,7 +15,8 @@ const impactGeometry = new RingGeometry(.88, 1, 32)
 const up = new Vector3(0, 1, 0)
 
 interface WeaponEffectVisualProps {
-  effect: WeaponEffect
+  effect: RenderWeapon
+  dogfightTarget?: DogfightFlight
   seconds: number
   sceneClock: FrameClock
   targetTrack?: UnitTrack
@@ -25,7 +27,7 @@ interface WeaponEffectVisualProps {
 
 type EffectMesh = Mesh<BufferGeometry, MeshBasicMaterial>
 
-export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, targetContactStart, display, hostile }: WeaponEffectVisualProps) {
+export function WeaponEffectVisual({ effect, dogfightTarget, seconds, sceneClock, targetTrack, targetContactStart, display, hostile }: WeaponEffectVisualProps) {
   const tracer = useRef<EffectMesh>(null)
   const projectile = useRef<EffectMesh>(null)
   const plume = useRef<EffectMesh>(null)
@@ -35,6 +37,7 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
   const [direction] = useState(() => new Vector3())
   const { kind } = effect
   const hitscan = kind === 'gun'
+  const dogfightBurst = hitscan && effect.fromHeight !== undefined
   const flak = kind === 'aaa'
   const groundImpact = kind === 'bomb' || kind === 'air-to-ground-missile'
   const blastRadius = (hitscan || flak ? .32 : .48) + Math.sqrt(clamp01(effect.damage / 100)) * .48
@@ -53,10 +56,14 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
     const cueScale = MathUtils.clamp(24 / pixelsPerUnit, 1, 2.4)
 
     if (plume.current) {
-      plume.current.visible = lifecycle.launchVisible
-      if (lifecycle.launchVisible) {
+      plume.current.visible = dogfightBurst ? lifecycle.trailVisible : lifecycle.launchVisible
+      if (plume.current.visible && dogfightBurst) {
+        plume.current.position.set(effect.from[0], effect.fromHeight!, effect.from[1])
+        plume.current.scale.setScalar(.095 * cueScale * lifecycle.trailOpacity)
+        plume.current.material.opacity = lifecycle.trailOpacity
+      } else if (lifecycle.launchVisible) {
         const age = lifecycle.launchProgress
-        plume.current.position.set(effect.from[0], (flak || kind === 'sam' ? .25 : .76) + age * .18, effect.from[1])
+        plume.current.position.set(effect.from[0], (flak || kind === 'sam' ? .25 : effect.fromHeight ?? .76) + age * .18, effect.from[1])
         plume.current.scale.set((.10 + age * .12) * cueScale, (.16 + age * .21) * cueScale, (.10 + age * .12) * cueScale)
         plume.current.material.opacity = 1 - age
       }
@@ -69,7 +76,11 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
     if (particles.current) particles.current.visible = lifecycle.impactBurstVisible
     if (!lifecycle.trailVisible && !lifecycle.inFlight && (groundImpact || !lifecycle.impactFlashVisible && !lifecycle.impactBurstVisible)) return
 
-    const trackedTarget = targetTrack ? authorizedWeaponTarget(effect, time, seconds, targetTrack, targetContactStart) : effect.to
+    const missileTarget = kind === 'air-to-air-missile' && dogfightTarget && effect.targetSlot !== undefined
+      ? dogfightPosition(dogfightTarget, effect.targetSlot, Math.min(time, effect.end)) : undefined
+    const path = missileTarget ? { ...effect, toHeight: missileTarget.y } : effect
+    const trackedTarget: Point = missileTarget ? [missileTarget.x, missileTarget.z]
+      : targetTrack ? authorizedWeaponTarget(effect, time, seconds, targetTrack, targetContactStart) : effect.to
     const launchTarget = flak && targetTrack
       ? sampleUnitTrackForRender(targetTrack, effect.start, seconds, targetContactStart === undefined ? undefined : { contactStart: targetContactStart })?.position
       : undefined
@@ -77,15 +88,15 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
       ? [trackedTarget[0] + effect.to[0] - launchTarget[0], trackedTarget[1] + effect.to[1] - launchTarget[1]]
       : trackedTarget
     const local = hitscan ? 1 : clamp01((time - effect.start) / Math.max(.01, effect.end - effect.start))
-    const { position: [x, z], height: y } = weaponPath(effect, local, target)
+    const { position: [x, z], height: y } = weaponPath(path, local, target)
 
     if (tracer.current && lifecycle.trailVisible) {
-      const [[dx, dy, dz]] = weaponTrail(effect, local, target)
+      const [[dx, dy, dz]] = weaponTrail(path, local, target)
       direction.set(dx, dy, dz)
       const length = direction.length()
       tracer.current.visible = length > .001
       if (tracer.current.visible) {
-        const radius = (flak ? .025 : .017) * cueScale
+        const radius = (flak || dogfightBurst ? .025 : .017) * cueScale
         tracer.current.position.set(x + dx / 2, y + dy / 2, z + dz / 2)
         tracer.current.quaternion.setFromUnitVectors(up, direction.multiplyScalar(-1 / length))
         tracer.current.scale.set(radius, length, radius)
@@ -95,7 +106,7 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
     if (projectile.current && lifecycle.inFlight) {
       projectile.current.position.set(x, y, z)
       projectile.current.scale.setScalar((kind === 'bomb' ? .087 : 1) * Math.min(1.45, cueScale))
-      projectile.current.quaternion.setFromUnitVectors(up, direction.set(...weaponTangent(effect, local, target)))
+      projectile.current.quaternion.setFromUnitVectors(up, direction.set(...weaponTangent(path, local, target)))
     }
     if (particles.current && lifecycle.impactBurstVisible) {
       particles.current.position.set(x, y, z)
@@ -114,7 +125,7 @@ export function WeaponEffectVisual({ effect, seconds, sceneClock, targetTrack, t
   })
 
   return <group>
-    {display !== 'impact' && (flak || kind === 'sam' || kind === 'air-to-ground-missile' || kind === 'air-to-air-missile') ?
+    {display !== 'impact' && (dogfightBurst || flak || kind === 'sam' || kind === 'air-to-ground-missile' || kind === 'air-to-air-missile') ?
       <mesh ref={plume} geometry={flashGeometry} visible={false}>
         <meshBasicMaterial color="#ffd087" transparent depthTest={false} depthWrite={false} toneMapped={false}/>
       </mesh> : null}

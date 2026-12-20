@@ -5,6 +5,7 @@ import { createRoundSimulation } from '../../src/game/engine'
 import { RECON_GROUND_OBSERVATION_RANGE } from '../../src/game/siteObservation'
 import { deriveRecoveryPlanningView, formationField } from '../../src/game/forwardBasing'
 import { MAX_FLIGHT_DISTANCE, routeDistance } from '../../src/game/flightRules'
+import { sidePlanningContext } from '../../src/game/sideContext'
 import type { Asset, MatchState, Point, RoundResult, SimulationCommand, Squadron } from '../../src/game/types'
 
 export type PlayerPolicy='direct-rush'|'flank'|'recon-strike'|'heavy-sam'|'forward-fob'|'recon-denial'
@@ -14,9 +15,10 @@ export function scriptedOrder(s:MatchState,f:Squadron,mission:Squadron['mission'
   const field=formationField(s.playerAssets,f.id)!,from=field.position,l=Math.max(.01,distance(from,station))
   const midpoint:Point=[(from[0]+station[0])/2-(station[1]-from[1])/l*5,(from[1]+station[1])/2+(station[0]-from[0])/l*5]
   const ingress=flank?[from,midpoint,station]:[from,station]
-  const generated=mission==='base-strike'||mission==='transit'?ingress:generateRouteTemplate({template:mission,ingress,maxDistance:MAX_FLIGHT_DISTANCE[f.role],bounds:{minX:Math.min(from[0],station[0])-8,maxX:Math.max(from[0],station[0])+8,minZ:Math.min(from[1],station[1])-8,maxZ:Math.max(from[1],station[1])+8}}).route
+  const terrain=sidePlanningContext(s,'player').terrain
+  const generated=mission==='base-strike'||mission==='transit'?ingress:generateRouteTemplate({template:mission,ingress,terrain,maxDistance:MAX_FLIGHT_DISTANCE[f.role],bounds:{minX:Math.min(from[0],station[0])-8,maxX:Math.max(from[0],station[0])+8,minZ:Math.min(from[1],station[1])-8,maxZ:Math.max(from[1],station[1])+8}}).route
   const order={...f,mission,route:generated,routeIngress:ingress,sortieOrdered:true,strikeTargetId:target?.id,protectedPoint:mission==='defensive-cap'?station:undefined,protectedTargetId:undefined}
-  const view=deriveRecoveryPlanningView({...s,squadrons:s.squadrons.map(u=>u.id===f.id?order:u)},f.id,generated,MAX_FLIGHT_DISTANCE[f.role])
+  const view=deriveRecoveryPlanningView({...s,terrain,squadrons:s.squadrons.map(u=>u.id===f.id?order:u)},f.id,generated,MAX_FLIGHT_DISTANCE[f.role])
   if(!view?.valid)return {...f,sortieOrdered:false}
   const result={...order,route:view.normalizedRoute,plannedRecoveryFieldId:view.intendedField.id}
   return mission==='base-strike'&&validateGroundStrikeOrder(s,result)!==undefined?{...f,sortieOrdered:false}:result
@@ -50,12 +52,11 @@ export function competitivePlayerOrders(s:MatchState,policy:PlayerPolicy,ordered
     }
     return exposure+routeDistance(o.route)*.12
   }
-  const recon=s.squadrons.find(f=>f.role==='recon')!
-  const reconOrder=ordered(s,recon,'search-area',base?.position??scout,policy==='flank')
+  const recon=s.squadrons.find(f=>f.role==='recon'&&f.aircraft>0&&f.status!=='trapped')
   let fighterIndex=0
   return {...s,squadrons:s.squadrons.map(f=>{
     if(f.aircraft<=0||f.status==='trapped')return {...f,sortieOrdered:false}
-    if(f.role==='recon')return reconOrder
+    if(f.role==='recon')return f.id===recon?.id?ordered(s,f,'search-area',base?.position??scout,policy==='flank'):{...f,sortieOrdered:false}
     const index=fighterIndex++,launch=formationField(s.playerAssets,f.id)!
     if(base&&policy!=='recon-denial') {
       const angle=Math.atan2(launch.position[1]-base.position[1],launch.position[0]-base.position[0])

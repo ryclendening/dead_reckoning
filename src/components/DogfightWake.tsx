@@ -4,28 +4,27 @@ import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, type Mesh,
 } from 'three'
 import type { FrameClock } from '../game/frameClock'
-import { combatManeuver } from './graphicsPresentation'
+import { dogfightPosition, type DogfightFlight } from './dogfightMotion'
+import { clamp01 } from './graphicsPresentation'
+import { flightLineLayer } from './flightRenderLayers'
 
-type Slot = [number, number, number]
-const segments = 12
+const segments = 18
 const verticesPerWake = (segments + 1) * 2
 
-export function DogfightWake({ id, slots, enemy, clock, combat }: {
-  id: string
-  slots: Slot[]
-  enemy: boolean
+export function DogfightWake({ count: aircraft, clock, flight }: {
+  count: number
   clock: FrameClock
-  combat: { start: number; end: number }
+  flight: DogfightFlight
 }) {
   const mesh = useRef<Mesh>(null)
   const { geometry, positions, colors } = useMemo(() => {
-    const count = slots.length * verticesPerWake
+    const count = aircraft * verticesPerWake
     const positions = new BufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage)
     const colors = new BufferAttribute(new Float32Array(count * 4), 4).setUsage(DynamicDrawUsage)
-    const indices = new Uint16Array(slots.length * segments * 6)
-    const tint = new Color(enemy ? '#ff825f' : '#71e8ed')
+    const indices = new Uint16Array(aircraft * segments * 6)
+    const tint = new Color(flight.enemy ? '#ff8b68' : '#7cf6ff')
 
-    for (let slot = 0; slot < slots.length; slot++) {
+    for (let slot = 0; slot < aircraft; slot++) {
       for (let sample = 0; sample <= segments; sample++) {
         const a = slot * verticesPerWake + sample * 2
         colors.setXYZW(a, tint.r, tint.g, tint.b, 0)
@@ -38,34 +37,34 @@ export function DogfightWake({ id, slots, enemy, clock, combat }: {
     geometry.setAttribute('position', positions)
     geometry.setAttribute('color', colors)
     return { geometry, positions, colors }
-  }, [enemy, slots.length])
+  }, [flight.enemy, aircraft])
   useEffect(() => () => geometry.dispose(), [geometry])
 
   useFrame(() => {
     if (!mesh.current) return
     const time = clock.time
-    mesh.current.visible = time > combat.start && time < combat.end + .55
+    const fade = clamp01((flight.end + .38 - time) / .38)
+    mesh.current.visible = time > flight.entry.time && fade > 0
     if (!mesh.current.visible) return
 
-    // Each ribbon samples the cosmetic maneuver in formation space. It has
-    // no access to a unit's trajectory or to an opposing contact.
-    for (let slot = 0; slot < slots.length; slot++) {
-      const [x, y, z] = slots[slot]
-      const slotId = `${id}:${slot}`
-      const head = combatManeuver(slotId, time, combat.start, combat.end, .85)
+    // Sample the actual flown curve in world space so the ribbon stays
+    // behind the jet through a bank. Dissipate in place on disengagement.
+    for (let slot = 0; slot < aircraft; slot++) {
+      const head = Math.min(time, flight.end)
+      let previous = dogfightPosition(flight, slot, head)
       for (let sample = 0; sample <= segments; sample++) {
         const tail = sample / segments
-        const maneuver = combatManeuver(slotId, time - tail * .46, combat.start, combat.end, .85)
-        const wakeX = x + maneuver.x + Math.sin(maneuver.yaw) * tail * .63
-        const wakeY = y + maneuver.lift + .025 - tail * .11
-        const wakeZ = z + maneuver.z - .25 - tail * 1.06
-        const width = .063 * (1 - tail * .92)
-        const alpha = Math.min(head.blend, maneuver.blend) * (1 - tail) ** 1.4 * .74
+        const t = Math.max(flight.entry.time, head - .055 - tail * .62)
+        const point = dogfightPosition(flight, slot, t)
+        const dx = previous.x - point.x, dz = previous.z - point.z
+        const width = .049 * (1 - tail * .87) / Math.max(.001, Math.hypot(dx, dz))
+        const alpha = fade * (1 - tail) ** 1.45 * .9 * clamp01((t - flight.entry.time) / .14)
         const index = slot * verticesPerWake + sample * 2
-        positions.setXYZ(index, wakeX - width, wakeY, wakeZ)
-        positions.setXYZ(index + 1, wakeX + width, wakeY, wakeZ)
+        positions.setXYZ(index, point.x - dz * width, point.y, point.z + dx * width)
+        positions.setXYZ(index + 1, point.x + dz * width, point.y, point.z - dx * width)
         colors.setW(index, alpha)
         colors.setW(index + 1, alpha)
+        previous = point
       }
     }
     positions.needsUpdate = true
@@ -73,6 +72,6 @@ export function DogfightWake({ id, slots, enemy, clock, combat }: {
   })
 
   return <mesh ref={mesh} geometry={geometry} frustumCulled={false} raycast={() => {}} visible={false} renderOrder={3}>
-    <meshBasicMaterial transparent depthWrite={false} side={DoubleSide} vertexColors toneMapped={false}/>
+    <meshBasicMaterial transparent {...flightLineLayer} side={DoubleSide} vertexColors toneMapped={false}/>
   </mesh>
 }

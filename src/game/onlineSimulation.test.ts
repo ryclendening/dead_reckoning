@@ -4,6 +4,7 @@ import { FORMATION_PRICES, LOGISTICS_EFFECTS } from './economyRules'
 import { createMatch } from './data'
 import { projectOnlineGroundReplay } from './executionProjection'
 import { resolveOnlineRound } from './onlineSimulation'
+import { fighterEngagementPresentationAt } from './engagementPresentation'
 import { coverageSurveyFor } from './defenseIntel'
 import { RADAR_BASE_RANGE } from './equipmentRules'
 import type { MatchState, Point } from './types'
@@ -265,6 +266,54 @@ describe('authoritative online round adapter', () => {
     expect(arrival?.joinedAt).toBeGreaterThan(fight!.start)
     expect(result.unitTracks.find(track => track.unitId==='falcon')?.frames.filter(frame => frame.time<arrival!.joinedAt).at(-1)?.mode).toBe('following-route')
     expect(fight?.engagement?.sides.friendly).toEqual(expect.arrayContaining(['viper','falcon']))
+  })
+
+  it.each([[2, 1], [3, 1], [3, 2]])('keeps a %iv%i dogfight together and preserves simultaneous gun bursts in both replays', (patrolCount, defenderCount) => {
+    const prepare = (state: MatchState, home: Point, patrol: boolean, count: number): MatchState => {
+      const route: Point[] = patrol ? [home, [10, 0]] : [home, [10, 0], home]
+      const fighters = Array.from({ length: count }, (_, index) => {
+        const formation = state.squadrons[0]
+        return { ...formation, id: `fighter-${index}`, callsign: `FIGHTER ${index + 1}`, route, routeIngress: route,
+          mission: patrol ? 'forward-patrol' as const : 'transit' as const, sortieOrdered: true }
+      })
+      return {
+        ...state,
+        playerAssets: state.playerAssets.filter(asset => asset.kind === 'base')
+          .map(base => ({ ...base, position: home, basedFormationIds: fighters.map(fighter => fighter.id) })),
+        enemyAssets: [],
+        squadrons: fighters,
+      }
+    }
+    const a = prepare(seat(333), [-8, 0], true, patrolCount)
+    const b = prepare(seat(444), [-4.9, 0], false, defenderCount)
+    const [patrol, defender] = resolveOnlineRound([a, b], 7301)
+    for (const state of [patrol, defender]) {
+      const replay = state.lastResult!
+      const dogfights = replay.combatSequences.filter(sequence => sequence.kind === 'dogfight')
+      expect(dogfights).toHaveLength(1)
+      const [dogfight] = dogfights
+      expect(dogfight.participantIds).toHaveLength(patrolCount + defenderCount)
+      const opening = dogfight.exchanges.filter(shot => shot.phase === 'opening-fire')
+      const guns = dogfight.exchanges.filter(shot => shot.phase === 'merged')
+      expect(opening).toHaveLength(1)
+      expect(guns[0].attackerId).toBe(opening[0].defenderId)
+      const friendlyCount = state === patrol ? patrolCount : defenderCount
+      const hostileCount = state === patrol ? defenderCount : patrolCount
+      expect(fighterEngagementPresentationAt(dogfight, guns[0].time)).toMatchObject({ friendlyCount, hostileCount })
+      for (const id of dogfight.participantIds) {
+        const shots = guns.filter(shot => shot.attackerId === id)
+        expect(shots.length).toBeGreaterThan(0)
+        for (let i = 1; i < shots.length; i++) expect(shots[i].time - shots[i - 1].time).toBeCloseTo(.7)
+      }
+      const patrolShots = guns.filter(shot => shot.attackerId.startsWith('opponent:') === (state === defender))
+      const volleyTime = patrolShots.find(shot => patrolShots.filter(other => other.time === shot.time).length === patrolCount)?.time
+      expect(volleyTime).toBeDefined()
+      const volley = patrolShots.filter(shot => shot.time === volleyTime)
+      expect(new Set(volley.map(shot => shot.id)).size).toBe(patrolCount)
+      const effects = replay.weaponEffects.filter(effect => effect.kind === 'gun' && effect.start === volleyTime
+        && volley.some(shot => shot.attackerId === effect.sourceId && shot.defenderId === effect.targetId))
+      expect(new Set(effects.map(effect => effect.id)).size).toBe(patrolCount)
+    }
   })
 
   it('shows own AAA muzzle flashes without disclosing an untracked target', () => {

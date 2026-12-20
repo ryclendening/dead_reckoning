@@ -18,6 +18,11 @@ describe('phase help in the match header', () => {
     expect(deploy).toContain('after both players lock their deployments')
     expect(deploy).not.toMatch(/<dialog[^>]* open(?:=|>| )/)
     expect(plan).toContain('aria-label="Help for Planning"')
+    expect(deploy).toContain('aria-current="step"><span>Deploy</span>')
+    const later = renderToStaticMarkup(<TopBar {...props} round={2} phase="adapt" />)
+    expect(later).not.toContain('<span>Deploy</span>')
+    expect(later).toContain('<span>Resupply</span>')
+    expect(later.match(/aria-current="step"/g)).toHaveLength(1)
     expect(plan).toContain('Outbound travel, the mission pattern, and the return all use fuel')
     expect(plan).toContain('Bombers take up to three targets in tap order.')
     expect(plan).toContain('click the last waypoint, then click the ring edge')
@@ -44,7 +49,7 @@ describe('contact and recovery information',()=>{
     const state=createScenario('recon-recovery'),result=resolveRound(state)
     const recovery=result.behaviorIntervals.find(interval=>interval.unitId==='raven'&&interval.mode==='recovering')!
     const seconds=recovery.start
-    const markup=renderToStaticMarkup(<FormationDock squadrons={state.squadrons} bases={state.playerAssets} result={result} progress={seconds/result.duration} selectedId="raven" onSelect={()=>{}} onClearFollow={()=>{}} onAirfield={()=>{}}/>)
+    const markup=renderToStaticMarkup(<FormationDock squadrons={state.squadrons} bases={state.playerAssets} result={result} progress={seconds/result.duration} selectedId="raven" onSelect={()=>{}}/>)
     expect(markup).toContain('ROUTE COMPLETE')
   })
 })
@@ -82,6 +87,7 @@ describe('map-first planning shelf', () => {
       squadron={match.squadrons[0]} step="idle" allowEmptyCommit/>)
     expect(markup).toContain('Tap an airfield’s aircraft count')
     expect(markup).toContain('0 / 4 ready')
+    expect(markup).toContain('Keep all aircraft grounded?')
     expect(markup).toContain('Commit round')
     expect(markup).not.toContain('formation-chip')
   })
@@ -99,6 +105,7 @@ describe('map-first planning shelf', () => {
     const markup = renderToStaticMarkup(<CommandShelf {...common} squadrons={squadrons}
       squadron={squadrons[0]} step="idle" totalCount={0} allowEmptyCommit/>)
     expect(markup).toContain('No aircraft available')
+    expect(markup).not.toContain('Keep all aircraft grounded?')
     expect(markup).toContain('class="shelf-primary">Commit round')
   })
 
@@ -114,6 +121,17 @@ describe('map-first planning shelf', () => {
     expect(markup).toContain('RAVEN 3')
     expect(markup).not.toContain('Select targets')
     expect(markup.match(/<select/g)).toHaveLength(1)
+  })
+
+  it('distinguishes waypoint undo from both leg switches when text labels are hidden', () => {
+    const match = createMatch()
+    const shelf = (editingReturn: boolean) => renderToStaticMarkup(<CommandShelf {...common}
+      squadrons={match.squadrons} squadron={match.squadrons[0]} step="route"
+      editingReturn={editingReturn} onRouteLegChange={noop} onUndoWaypoint={noop}/>)
+    const outbound = shelf(false)
+    expect(outbound).toMatch(/aria-label="Undo last waypoint"[^>]*><svg[^>]*lucide-undo/)
+    expect(outbound).toMatch(/aria-label="Edit return route"[^>]*><svg[^>]*lucide-plane-landing/)
+    expect(shelf(true)).toMatch(/aria-label="Edit outbound route"[^>]*><svg[^>]*lucide-plane-takeoff/)
   })
 
   it('shows the two recon postures with Passive mapped to the saved conservative order', () => {

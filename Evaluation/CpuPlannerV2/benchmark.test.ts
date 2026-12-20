@@ -13,7 +13,7 @@ import { confirmCampaignSetup } from '../../src/game/campaignSetup'
 import { CAMPAIGN_ROUND_LIMIT, campaignOutcome, campaignOutcomePhase, legacyCampaignOutcome } from '../../src/game/campaign'
 import { deriveRecoveryPlanningView, formationField, normalizeFormationBasing, validateRecoveryPackage } from '../../src/game/forwardBasing'
 import { MAX_FLIGHT_DISTANCE } from '../../src/game/flightRules'
-import { executeEconomyCommand, economyQuotesFor, validateAssetPlacement } from '../../src/game/economy'
+import { executeEconomyCommand, economyQuotesFor, constructionPlacementValidator } from '../../src/game/economy'
 import { axialToPoint } from '../../src/game/hex'
 import { normalizeMatch } from '../../src/game/persistence'
 import type { Asset, MatchState, Point, Squadron } from '../../src/game/types'
@@ -81,8 +81,10 @@ function playerAdapt(s:MatchState,policy:Policy):MatchState {
   }
   if(policy==='heavy-sam'||policy==='forward-fob') {
     const home=s.playerAssets.find(a=>a.kind==='base')!.position,kind=policy==='heavy-sam'?'sam':'fob'
+    // All hexes in this scan share one snapshot of the player's surveyed terrain.
+    const canPlace=constructionPlacementValidator(s,kind)
     const points:Point[]=[]
-    for(let q=-22;q<=22;q++)for(let r=-20;r<=20;r++) {const p=axialToPoint(q,r);if(validateAssetPlacement(s,kind,p).valid)points.push(p)}
+    for(let q=-22;q<=22;q++)for(let r=-20;r<=20;r++) {const p=axialToPoint(q,r);if(canPlace(p).valid)points.push(p)}
     points.sort((a,b)=>policy==='heavy-sam'?(competitive?playerSamPlacementValue(s,b)-playerSamPlacementValue(s,a):d(a,home)-d(b,home)):d(a,[0,0])-d(b,[0,0]))
     if(points[0]&&(kind!=='fob'||!s.playerAssets.some(a=>a.kind==='fob')))s=executeEconomyCommand(s,{actionId:`build-${kind}`,target:{kind:'campaign',id:'campaign'},placement:points[0]})
   }

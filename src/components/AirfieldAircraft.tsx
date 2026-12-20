@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Html } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
-import { Plane } from 'lucide-react'
+import { ChevronDown, Plane } from 'lucide-react'
 import { MathUtils, Vector3, type Camera, type Object3D } from 'three'
 import { airfieldLabel, formationBaseGroups } from '../game/formationBasing'
 import type { Asset, Squadron } from '../game/types'
@@ -63,7 +63,7 @@ export function AirfieldAircraft({ assets, squadrons, selectedId, plannedIds, re
         {count > 0 ? <button type="button" className="airfield-aircraft-count" data-current={current} data-repair={needsRepair}
           aria-label={label} aria-expanded={open} title={label} onPointerDown={event => event.stopPropagation()}
           onClick={event => { event.stopPropagation(); setExpandedId(open ? undefined : base.id) }}>
-          <Plane aria-hidden="true"/><b>{count}</b>
+          <Plane aria-hidden="true"/><b>{count}</b><ChevronDown aria-hidden="true"/>
         </button> : <span className="airfield-aircraft-count empty" aria-label={label}><Plane aria-hidden="true"/><b>0</b></span>}
       </Html>
       {open ? <Html position={position} center calculatePosition={(object, camera, size) => fanPosition(object, camera, size, fanWidth, flights.length > 3)} zIndexRange={[9, 9]} style={{ pointerEvents: 'none' }}>

@@ -35,7 +35,11 @@ function commands(view:CpuPlanningView):EconomyCommand[] {
     if(quote.effect.kind!=='formation-purchase'||!quote.eligible)continue
     const role=quote.effect.role
     const available=ctx.formations.filter(f=>f.role===role&&f.aircraft>0&&f.status!=='trapped').length
-    if(available===0)filtered.push(economyCommandForQuote(ctx,quote))
+    // Restore a lost wingman, or expand a small legacy force for a known objective.
+    const needsWingman=role==='fighter'&&available===1&&(
+      ctx.formations.some(f=>f.role==='fighter'&&(!f.aircraft||f.status==='trapped'))||
+      view.cpu.sites.some(s=>s.kind==='base'&&s.health>0))
+    if(!available||needsWingman)filtered.push(economyCommandForQuote(ctx,quote))
   }
   for(const kind of ['sam','aaa','radar','fob'] as const) {
     if(!campaignQuotes.some(quote=>quote.id===`build-${kind}`&&quote.eligible))continue
@@ -66,7 +70,16 @@ export function planPurchases(view:CpuPlanningView):ReturnType<typeof choosePack
     return node.coverage*threat+node.reconDenial+node.opponentAttrition+node.forward*.25+aircraftValue*.08-spent*.0005
   }
   const boundBeam=(nodes:Node[])=>{
-    const ordered=nodes.sort((a,b)=>b.rank+nodeValue(b)-a.rank-nodeValue(a)||a.commands.length-b.commands.length||JSON.stringify(a.commands).localeCompare(JSON.stringify(b.commands)))
+    // Give a first reinforcement a comparison against saving before the
+    // tactical budget can be consumed by similar construction alternatives.
+    const priority=(node:Node)=>{
+      if(node.commands.length!==1)return 0
+      const action=node.commands[0].actionId
+      if(action==='buy-fighter')return 2
+      const known=view.cpu.sites.some(s=>s.kind==='base'&&s.health>0)
+      return action===(known?'buy-bomber':'buy-recon')?1:0
+    }
+    const ordered=nodes.sort((a,b)=>priority(b)-priority(a)||b.rank-a.rank||a.commands.length-b.commands.length||JSON.stringify(a.commands).localeCompare(JSON.stringify(b.commands)))
     const selected:Node[]=[],groups=new Set<string>()
     for(const node of ordered){
       const command=node.commands.at(-1),group=command?`${command.actionId}:${command.target.kind}:${command.target.id}:${command.placement?.join(',')??''}`:'save'
@@ -137,15 +150,16 @@ export function planPurchases(view:CpuPlanningView):ReturnType<typeof choosePack
       if (outOfBudget()) break
       const current=withContext(nextRound,node.ctx)
       const options=generateActions(current,work).map(p=>({...p,id:`${node.commands.map(c=>c.actionId+':'+c.target.id+':'+c.placement).join('|')}/${p.id}`,purchases:node.commands,
+        preReleaseAirCover:p.predicted.ownBaseRiskReduced,
         summary:`${node.commands.length?node.commands.map(c=>`${c.actionId}${c.placement?` at ${c.placement.map(n=>n.toFixed(1))}`:''}`).join(', ')+'. ':''}${p.summary}`,
         predicted:{...p.predicted,logisticsSpent:original.cpu.logistics-node.ctx.logistics,
           futureLogisticsIncome:node.commands.some(command=>command.actionId==='install-supply-depot')
-            ? LOGISTICS_EFFECTS.supplyDepotIncome*Math.max(0,CAMPAIGN_ROUND_LIMIT-original.round)*(1-.75*threat):0,
+            ? LOGISTICS_EFFECTS.supplyDepotIncome*Math.max(0,CAMPAIGN_ROUND_LIMIT-nextRound.round)*(1-.75*threat):0,
           defenseCoverageGain:node.coverage,
           reconDenial:node.reconDenial,opponentAttrition:node.opponentAttrition,
           ownBaseRiskReduced:Math.min(1,p.predicted.ownBaseRiskReduced+node.coverage*threat*1.6),
           futureStrikeAccessGain:Math.max(p.predicted.futureStrikeAccessGain,node.forward),
-          roundsUntilPayoff:node.forward>0?2:p.predicted.roundsUntilPayoff}}))
+          roundsUntilPayoff:node.forward>0?1:p.predicted.roundsUntilPayoff}}))
       all.push(...options)
       scored.push({node,score:Math.max(...options.map(utility))})
     }

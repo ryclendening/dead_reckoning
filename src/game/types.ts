@@ -154,7 +154,9 @@ export interface CombatProbabilityRecord {
 }
 export interface FighterNumericalAssessment {
   attackerPower: number; defenderPower: number; forceRatio: number
-  classification: FighterNumericalAdvantage; hitProbabilityDelta: number
+  classification: FighterNumericalAdvantage
+  /** Present in combat reports saved before formations gained independent firing cooldowns. */
+  hitProbabilityDelta?: number
 }
 export interface CombatExchange {
   id: string; time: number; attackerId: string; defenderId: string; weapon: WeaponKind

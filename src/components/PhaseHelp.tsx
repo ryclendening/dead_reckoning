@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react'
+import { CircleHelp } from 'lucide-react'
 import type { Phase } from '../game/types'
 import { DebriefLegend } from './DebriefSymbols'
 import { RADAR_PLACEMENT_HELP } from './DefenseSiteDetails'
@@ -10,7 +11,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
   deploy: {
     title: 'Deployment',
     tips: [
-      ['Place your sites', 'Pick a site from the bottom rail and tap a highlighted hex. Drag to pan. You can move any site until you start planning.'],
+      ['Place your sites', 'Tap a highlighted hex to place the selected site. The next unplaced site is selected automatically. Drag to pan. You can move any site until you start planning.'],
       ['Radar coverage', RADAR_PLACEMENT_HELP],
     ],
     online: 'Planning starts after both players lock their deployments.',
@@ -18,7 +19,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
   plan: {
     title: 'Planning',
     tips: [
-      ['Choose a formation', 'Tap the aircraft count above a runway, then choose a formation from the fan. Use the Airfield map control to find a runway. Tap the runway itself to set a destination while editing.'],
+      ['Choose a formation', 'Tap the aircraft count above a runway, then choose a formation from the fan. Use Airfield to find a runway. Select Done to confirm a route. Flights without orders stay grounded. Tap the runway itself to set a destination while editing.'],
       ['Fighter orders', 'Plot a patrol on the map. For Protect, click the last waypoint, then click the ring edge. On a touch screen, drag from the last waypoint and release at the edge. Use the P marker to resize an existing ring. Drag open map space to pan. Select a friendly airfield for Transit or use Escort for a flight with a confirmed order.'],
       ['Hunting and patrol time', 'The solid Protect ring marks the area to hold. Forward Patrol follows the arrows and can chase visible contacts beyond the shaded radar band. Radar-only tracks must be inside the band. Fighters repeat the patrol until they need the remaining fuel to land. Escorts also leave when the flight they’re protecting turns back.'],
       ['Inspect a site', 'Tap a site to see HP and status. A recovered Survey Pod flight reveals the site’s range ring, dated to the round it was surveyed.'],
@@ -71,7 +72,7 @@ export function PhaseHelp({ phase, online }: { phase: Phase; online: boolean }) 
 
   return <>
     <button type="button" className="phase-help-toggle" aria-label={`Help for ${content.title}`} aria-haspopup="dialog" aria-controls={dialogId}
-      onClick={() => dialog.current?.showModal()}>?</button>
+      onClick={() => dialog.current?.showModal()}><CircleHelp aria-hidden="true"/></button>
     <dialog id={dialogId} ref={dialog} className="phase-help-dialog" aria-labelledby={titleId}>
       <header>
         <h2 id={titleId}>{content.title} help</h2>

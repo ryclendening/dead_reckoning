@@ -1,25 +1,36 @@
 import { canMoveAaa, legalAaaDestinations } from '../aaaRelocation'
 import { effectiveDefenseProfile, type DefenseSite } from '../equipmentRules'
 import { FLIGHT_SPEED, flightRangeFor } from '../flightRules'
-import { BASE_STRIKE_RANGE } from '../campaign'
+import { FIGHTER_STRIKE_DAMAGE, GROUND_ATTACK_IMPACT_SECONDS, groundAttackDamage, groundAttackProfile } from '../strikeRules'
+import { routeFuelCost } from '../terrain'
+import { BASE_STRIKE_RANGE, CAMPAIGN_ROUND_LIMIT } from '../campaign'
 import { axialToPoint } from '../hex'
 import { validateAssetPlacement } from '../sideEconomy'
 import { formationField, isOperationalAirfield } from '../forwardBasing'
 import { RECON_GROUND_OBSERVATION_RANGE } from '../siteObservation'
-import type { AaaMove, ConstructibleAssetKind, Point } from '../types'
+import type { AaaMove, ConstructibleAssetKind, Point, Squadron } from '../types'
 import type { CpuPlanningView } from './planningView'
 import { distance, cpuRouteRisk, defenseDamageBy } from './routes'
+import type { HomeStrikeWindow } from './types'
 
-export function observedThreat(view: CpuPlanningView): number {
-  const recent=view.cpu.traffic.filter(t=>view.round-t.observedRound<=2&&distance(t.position,view.home)<14)
+const recentHomeTraffic = (view: CpuPlanningView) => view.cpu.traffic.filter(t =>
+  view.round - t.observedRound <= 2 && distance(t.position, view.home) < 14)
+
+/** Weighted recent contacts only, excluding damage already taken at home. */
+export function observedContactThreat(view: CpuPlanningView): number {
+  const recent=recentHomeTraffic(view)
   const identities=new Map(recent.filter(t=>t.identity&&t.trackId).map(t=>[t.trackId!,t.identity!]))
   const contacts=new Map<string,number>()
   for(const t of recent) {
     const key=t.identity??identities.get(t.trackId??'')??t.trackId??`${t.observedRound}:${t.sector}`
-    const weight=(t.role==='fighter'?.35:t.role==='recon'?.2:.15)/(1+Math.max(0,view.round-t.observedRound-1))
+    const weight=(t.role==='bomber'?.5:t.role==='fighter'?.35:t.role==='recon'?.2:.15)/(1+Math.max(0,view.round-t.observedRound-1))
     contacts.set(key,Math.max(contacts.get(key)??0,weight))
   }
-  return Math.min(1,(100-view.homeHealth)/100+[...contacts.values()].reduce((a,b)=>a+b,0))
+  return Math.min(1,[...contacts.values()].reduce((a,b)=>a+b,0))
+}
+
+export function observedThreat(view: CpuPlanningView): number {
+  return Math.min(1,(100-view.homeHealth)/100+observedContactThreat(view))
 }
 function batteries(sites:readonly DefenseSite[]) {
   return sites.flatMap(site=>{const profile=effectiveDefenseProfile(site,sites);return profile?[{site,profile}]:[]})
@@ -53,6 +64,23 @@ function approachBearings(view:CpuPlanningView):number[] {
 export function residualApproachRisk(view:CpuPlanningView):number {
   const angles=approachBearings(view),defenses=batteries(view.assets)
   return angles.reduce((n,a)=>n+approachSurvival(view,a,defenses),0)/angles.length
+}
+
+/** The public direct flight sets an earliest impact, conditional on a fighter
+ * strike. Recovered traffic describes a possible approach in a later sortie. */
+export function homeStrikeWindow(view: CpuPlanningView, groundRisk: number): HomeStrikeWindow | undefined {
+  if (view.homeHealth > 2 * FIGHTER_STRIKE_DAMAGE) return
+  const base = view.cpu.sites.find(site => site.kind === 'base' && site.health > 0)
+  if (!base) return
+  const witnesses = recentHomeTraffic(view).filter(track => track.role === 'fighter')
+  if (!witnesses.length) return
+  const age = Math.min(...witnesses.map(track => view.round - track.observedRound))
+  const freshness = 1 / (1 + Math.max(0, age - 1))
+  return {
+    impactSeconds: Math.max(0, distance(view.home, base.position) - BASE_STRIKE_RANGE) / FLIGHT_SPEED.fighter
+      + GROUND_ATTACK_IMPACT_SECONDS,
+    pressure: observedThreat(view) * freshness * groundRisk,
+  }
 }
 export function defenseCoverage(view:CpuPlanningView,point:Point,kind:'sam'|'aaa'):number {
   return coverageGain(view,batteries(view.assets),batteries([...view.assets,prospectiveBattery(point,kind)]))
@@ -141,23 +169,36 @@ export function planAaaMove(view: CpuPlanningView): AaaMove | undefined {
   return best
 }
 
-/** Improvement to a named next sortie, after one real Transit round. */
+/** Closest point on the delivery circle from a field or preceding release. */
+export function releaseToward(from: Point, target: Point, range: number): Point {
+  const d = distance(from, target)
+  if (d <= range) return target
+  return [target[0] + (from[0] - target[0]) * range / d, target[1] + (from[1] - target[1]) * range / d]
+}
+
+/** Compare the same aircraft's round trips from its actual and proposed fields. */
+export function stagingGain(view: CpuPlanningView, aircraft: Squadron, point: Point): number {
+  const base = view.cpu.sites.find(s => s.kind === 'base' && s.health > 0)
+  const field = formationField(view.assets, aircraft.id)
+  if (!base || !field || !isOperationalAirfield(field) || aircraft.role === 'recon'
+      || !aircraft.aircraft || aircraft.status === 'trapped' || view.round >= CAMPAIGN_ROUND_LIMIT) return 0
+  const range = flightRangeFor(aircraft)
+  const fits = (path: Point[]) => routeFuelCost(path, view.context.terrain) <= range + .001
+  if (!fits([field.position, point])) return 0
+  const path = (from: Point) => [from, releaseToward(from, base.position, groundAttackProfile(aircraft).releaseRange), from]
+  const before = path(field.position), after = path(point)
+  if (!fits(after)) return 0
+  const effect = Math.min(1, groundAttackDamage(aircraft, 'base') / base.health)
+  if (!fits(before)) return effect
+  const risk = (route: Point[]) => cpuRouteRisk(route, aircraft.role, view.cpu.sites, aircraft)
+  const saved = risk(before) - risk(after)
+  return saved > 20 ? effect * Math.min(1, saved / 100) : 0
+}
+
+/** Resupply must leave a round to transfer and another to attack. */
 export function forwardValue(view: CpuPlanningView, point: Point): { gain: number; target: Point; name: string } | undefined {
-  if(view.round>=5)return undefined // Adapt r4 -> transit r5 -> operation r6 is last useful build.
-  const targets=view.cpu.sites.filter(s=>s.health>0&&s.kind==='base').map(s=>({position:s.position,name:s.id,health:s.health}))
-  if(!targets.length)return undefined // No infrastructure justified by an unnamed hypothetical target.
-  let best:ReturnType<typeof forwardValue>
-  for(const fighter of view.cpu.formations.filter(f=>f.role==='fighter'&&f.aircraft>0)) {
-    const field=formationField(view.assets,fighter.id),range=flightRangeFor(fighter)
-    if(!field||!isOperationalAirfield(field)||distance(field.position,point)>range||distance(view.home,point)>range)continue
-    for(const target of targets) {
-    const current=Math.max(0,distance(field.position,target.position)-BASE_STRIKE_RANGE)*2, next=Math.max(0,distance(point,target.position)-BASE_STRIKE_RANGE)*2
-    const release=(from:Point):Point=>{const d=Math.max(.001,distance(from,target.position)),t=Math.max(0,d-BASE_STRIKE_RANGE)/d;return [from[0]+(target.position[0]-from[0])*t,from[1]+(target.position[1]-from[1])*t]}
-    const riskBefore=cpuRouteRisk([field.position,release(field.position),field.position],'fighter',view.cpu.sites,fighter),riskAfter=cpuRouteRisk([point,release(point),point],'fighter',view.cpu.sites,fighter)
-    const effect=Math.min(1,60*(fighter.strength??100)/100/Math.max(1,target.health))
-    const gain=current>range&&next<=range?effect:next<=range&&riskBefore-riskAfter>20?effect*(riskBefore-riskAfter)/100:0
-    if(gain>0&&(!best||gain>best.gain))best={gain,target:target.position,name:target.name}
-  }
-  }
-  return best
+  const base = view.cpu.sites.find(s => s.kind === 'base' && s.health > 0)
+  if (!base || view.round + 2 > CAMPAIGN_ROUND_LIMIT) return
+  const gain = Math.max(0, ...view.cpu.formations.map(f => stagingGain(view, f, point)))
+  if (gain > 0) return { gain, target: base.position, name: base.id }
 }

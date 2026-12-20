@@ -11,9 +11,9 @@ const categories = ['Aircraft', 'Ground', 'Upgrades'] as const
 export type PurchaseCategory = typeof categories[number]
 
 const aircraft = {
-  fighter: { label: 'Fighter', icon: Crosshair },
-  recon: { label: 'Recon', icon: Eye },
-  bomber: { label: 'Bomber', icon: Bomb },
+  fighter: { label: 'Fighter', icon: Crosshair, purpose: 'Patrol, escort a flight, or strike a confirmed site.' },
+  recon: { label: 'Recon', icon: Eye, purpose: 'Scout at long range. Land safely to keep new intelligence.' },
+  bomber: { label: 'Bomber', icon: Bomb, purpose: 'Bomb up to three confirmed sites in the order you select them.' },
 }
 
 const ground = {
@@ -35,6 +35,7 @@ interface Offer {
   icon: LucideIcon
   cost: number
   detail: string
+  purpose?: string
   quote?: EconomyActionQuote
   installed?: boolean
   reason?: string
@@ -70,7 +71,7 @@ function upgradeOffers(match: MatchState, owner: ReturnType<typeof upgradeTarget
 }
 
 function storeOffers(category: PurchaseCategory, quotes: EconomyActionQuote[]): Offer[] {
-  return quotes.flatMap(quote => {
+  return quotes.flatMap<Offer>(quote => {
     const effect = quote.effect
     if (category === 'Aircraft' && effect.kind === 'formation-purchase') return [{
       ...aircraft[effect.role], id: quote.id, cost: quote.cost, quote, reason: quote.reason,
@@ -112,6 +113,7 @@ export function PurchaseCatalog({ category, quotes, match, busy, initialUpgradeT
   const purchases = match.economy.statement.filter(entry => entry.round === match.round && entry.direction === 'spend')
   const spent = purchases.reduce((sum, entry) => sum + entry.amount, 0)
   const quote = selected?.quote
+  const balanceAfter = quote?.eligible ? formatCash(quote.projected.logistics) : undefined
   const action = category === 'Ground' ? 'Place' : 'Buy'
 
   useEffect(() => {
@@ -132,8 +134,8 @@ export function PurchaseCatalog({ category, quotes, match, busy, initialUpgradeT
         onCategoryChange(item)
       }}>{item}</button>)}
     </div>
-    <div className="store-body">
-      <div className="store-stage">
+    <div className="store-body" data-receipt={receiptOpen}>
+      <div className="store-stage" key={receiptOpen ? receipt : category}>
         {receiptOpen ? <section className="store-receipt" id={receipt} aria-label="This round's purchases">
           <h3>Purchases</h3>
           <ul>{purchases.map(entry => <li key={entry.id}><span>{entry.label.toLowerCase()}</span><strong>{formatCash(entry.amount)}</strong></li>)}</ul>
@@ -188,7 +190,7 @@ export function PurchaseCatalog({ category, quotes, match, busy, initialUpgradeT
         {showUpgrades && owner && !receiptOpen ? <div className="store-upgrade-selection">
           {selected?.installed ? <p role="status"><Check aria-hidden="true"/> {selected.label} installed</p> : <>
             {selected ? <p className="store-upgrade-summary"><b>{selected.label}</b>
-              <span>{selected.reason ?? (quote ? `${formatCash(match.logistics - quote.cost)} left after purchase` : '')}</span>
+              <span>{selected.reason ?? (balanceAfter ? `${balanceAfter} left after purchase` : '')}</span>
             </p> : null}
             <button type="button" className="store-action" disabled={!quote?.eligible || busy}
               onClick={() => { if (quote?.eligible && !busy) onChoose(quote) }}>
@@ -201,15 +203,16 @@ export function PurchaseCatalog({ category, quotes, match, busy, initialUpgradeT
           {quote ? <button type="button" className="store-action" disabled={busy || !quote.eligible} onClick={() => onChoose(quote)}>
             {action} · {formatCash(quote.cost)}
           </button> : null}
-          <p>{selected.detail}</p>
+          <p>{selected.detail}{selected.purpose && <span className="store-purpose">{selected.purpose}</span>}</p>
+          {balanceAfter && <p className="store-balance-after">{balanceAfter} left after {category === 'Ground' ? 'building' : 'purchase'}</p>}
           {selected.reason ? <p className="store-reason">{selected.reason.toLowerCase()}</p> : null}
         </div> : null}
-        {purchases.length ? <button type="button" className="store-round" aria-expanded={receiptOpen} aria-controls={receiptOpen ? receipt : undefined} onClick={() => setReceiptOpen(open => !open)}>
+      </footer>
+      {purchases.length ? <button type="button" className="store-round" aria-expanded={receiptOpen} aria-controls={receiptOpen ? receipt : undefined} onClick={() => setReceiptOpen(open => !open)}>
           <b>This round</b>
           <span aria-live="polite">{purchases.length} {purchases.length === 1 ? 'purchase' : 'purchases'} · {formatCash(spent)}</span>
           <ChevronRight aria-hidden="true"/>
         </button> : <div className="store-round"><b>This round</b><span>No purchases yet</span></div>}
-      </footer>
     </div>
   </dialog>
 }

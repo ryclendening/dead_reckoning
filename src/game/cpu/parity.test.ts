@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { createCampaignDraft } from '../data'
 import { confirmCampaignSetup } from '../campaignSetup'
-import { CAMPAIGN_ROUND_LIMIT, campaignOutcome } from '../campaign'
+import { BASE_STRIKE_RANGE, CAMPAIGN_ROUND_LIMIT, campaignOutcome } from '../campaign'
 import { applyRound, resolveRound } from '../engine'
 import { normalizeMatch } from '../persistence'
 import { openAdaptPhase } from '../economy'
-import { MAX_FLIGHT_DISTANCE } from '../flightRules'
+import { flightSpeedFor, MAX_FLIGHT_DISTANCE } from '../flightRules'
+import { SAM_FLIGHT_SECONDS } from '../equipmentRules'
 import { validateRecoveryPackage } from '../forwardBasing'
 import { cpuPlanningView, cpuReportAt, prepareCpuRound } from './planner'
 import { generateActions, estimateBaseAttack } from './actions'
@@ -145,10 +146,16 @@ describe('symmetric campaign rules',()=>{
     s.playerAssets.push(defense);s.cpu!.sites.push(cpuReportAt(defense,1))
     const ready=prepareCpuRound(s),orders=ready.cpu!.plan!.orders.filter(o=>o.mission==='base-strike'&&o.sortieOrdered!==false)
     expect(orders).toHaveLength(2)
-    for(const o of orders)expect(o.route.reduce((n,p,i)=>n+(i?Math.hypot(p[0]-o.route[i-1][0],p[1]-o.route[i-1][1]):0),0)).toBeCloseTo(14.264,2)
     const effects=ready.cpu!.plan!.trace!.chosenEffects!
     expect(effects.expectedAircraftLoss).toBe(effects.ingressAircraftLoss)
     const result=resolveRound(ready)
+    const [home,target]=[s.enemyAssets[0].position,s.playerAssets[0].position]
+    const directDistance=Math.hypot(target[0]-home[0],target[1]-home[1])-BASE_STRIKE_RANGE
+    for (const order of orders) {
+      const release=result.weaponEffects.find(weapon=>weapon.sourceId===order.id&&weapon.targetId==='p-base'&&weapon.kind==='air-to-ground-missile')
+      expect(release).toBeDefined()
+      expect(release!.start).toBeLessThan(directDistance/flightSpeedFor(order)+SAM_FLIGHT_SECONDS)
+    }
     expect(result.baseDamage).toBe(80)
     expect(applyRound(ready,result).playerBaseHealth).toBe(20)
   })

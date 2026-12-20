@@ -1,5 +1,11 @@
 # Offensive campaign evaluation
 
+For Easy, Medium and Hard comparisons in the ten-round game, use the
+[locked-order difficulty benchmark](DIFFICULTY_RECOMMENDATIONS.md#benchmark-audit-and-reproduction)
+and its [paired results](LOCKED_LADDER_RESULTS.md). The historical offensive
+target below measures absolute wins. Its live-command opponents and earlier
+six-round results are separate from the current locked-order comparison.
+
 The completion gate is **greater than 70% base-destruction victories on each of
 Easy, Medium and Hard** against the five attacking policies. A victory requires
 both CPU victory under the existing campaign rules and player base health zero.

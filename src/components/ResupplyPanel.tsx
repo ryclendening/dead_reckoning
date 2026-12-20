@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Wrench, X } from 'lucide-react'
+import { Check, ChevronRight, ShoppingCart, Wallet, Wrench, X } from 'lucide-react'
 import { economyCommandForQuote, economyQuotesFor } from '../game/economy'
 import { formatCash } from '../game/economyRules'
 import { formationStatus } from '../game/formationStatus'
@@ -60,7 +60,7 @@ export function ResupplyPanel({
         <header className="adapt-build-heading"><b>{placement.label} · {formatCash(placement.cost)}</b><button type="button" aria-label="Cancel placement" onClick={() => onProcurementMode('catalog')}><X/></button></header>
         <div className="phase-panel-content">
           <p className="procure-instruction">{hasPlacementPreview ? 'Tap another hex to move.' : 'Tap a highlighted hex.'}</p>
-          {hasPlacementPreview ? <div className="campaign-placement-confirm"><button type="button" onClick={onCancelPlacement}>Clear site</button><button type="button" className="confirm" disabled={busy} onClick={onConfirmPlacement}>Confirm build <Check/></button></div> : null}
+          {hasPlacementPreview ? <div className="campaign-placement-confirm phase-panel-footer"><button type="button" onClick={onCancelPlacement}>Clear site</button><button type="button" className="phase-primary" disabled={busy} onClick={onConfirmPlacement}>Confirm build <Check/></button></div> : null}
         </div>
       </div> : null}
     </div>
@@ -80,10 +80,10 @@ export function ResupplyPanel({
         <button type="button" className="formation-dismiss" aria-label="Close selected aircraft" onClick={onCloseTarget}><X/></button>
       </div>
     </div> : null}
-    <div className="resupply-controls phase-panel-footer">
-      <span className="adapt-balance" aria-label="Cash balance"><b>{formatCash(match.logistics)}</b></span>
-      <button type="button" aria-expanded={procurementMode === 'catalog'} onClick={() => onProcurementMode(procurementMode === 'catalog' ? 'closed' : 'catalog')}>Buy</button>
+    {procurementMode !== 'placing' && <div className="resupply-controls phase-panel-footer">
+      <span className="adapt-balance" aria-label="Cash balance"><Wallet aria-hidden="true"/><b>{formatCash(match.logistics)}</b></span>
+      <button type="button" aria-expanded={procurementMode === 'catalog'} onClick={() => onProcurementMode(procurementMode === 'catalog' ? 'closed' : 'catalog')}><ShoppingCart aria-hidden="true"/>Buy</button>
       <button type="button" className="adapt-next" aria-live="polite" disabled={busy || nextRoundDisabled} onClick={onNextRound}>{cpuAdapting ? 'CPU adapting…' : `Plan round ${match.round + 1}`} <ChevronRight/></button>
-    </div>
+    </div>}
   </section>
 }

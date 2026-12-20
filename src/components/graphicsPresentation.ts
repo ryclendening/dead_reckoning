@@ -30,36 +30,9 @@ export function stableUnitPhase(id:string){
   return ((hash>>>0)/4294967296)*Math.PI*2
 }
 
-export function combatManeuver(id:string,time:number,engagementStart:number,engagementEnd:number,footprintScale=1){
-  const blendIn=clamp01((time-engagementStart)/.55)
-  const blendOut=clamp01((engagementEnd+.55-time)/.55)
-  const blend=Math.min(blendIn,blendOut)
-  const phase=stableUnitPhase(id)
-  const angle=time*2.1+phase
-  return {
-    x: Math.sin(angle) * .19 * blend * footprintScale,
-    z: Math.cos(angle * .83 + phase) * .13 * blend * footprintScale,
-    lift: (1 + Math.sin(angle * .78)) * .075 * blend,
-    yaw: Math.sin(angle * .65 + phase) * .25 * blend,
-    bank: Math.sin(angle) * .16 * blend,
-    pitch: blend === 0 ? 0 : Math.cos(angle * .71 + phase) * .085 * blend,
-    blend,
-  }
-}
+export type RenderWeapon = WeaponEffect & { fromHeight?: number; toHeight?: number; targetSlot?: number }
 
-export function combatWindow(track:UnitFrame[],time:number){
-  const windows:Array<{start:number;end:number}>=[]
-  let start:number|undefined,end:number|undefined
-  for(const frame of track){
-    if(frame.mode==='dogfighting'){start??=frame.time;end=frame.time}
-    else if(start!==undefined){windows.push({start,end:frame.time});start=undefined;end=undefined}
-  }
-  if(start!==undefined)windows.push({start,end:Infinity})
-  return windows.find(window=>time>=window.start&&time<=window.end)
-    ??windows.filter(window=>time>=window.start-.55&&time<=window.end+.55).sort((a,b)=>Math.min(Math.abs(time-a.start),Math.abs(time-a.end))-Math.min(Math.abs(time-b.start),Math.abs(time-b.end)))[0]
-}
-
-export function weaponPath(effect:WeaponEffect,local:number,target:Point=effect.to){
+export function weaponPath(effect:RenderWeapon,local:number,target:Point=effect.to){
   const dx=target[0]-effect.from[0],dz=target[1]-effect.from[1],length=Math.hypot(dx,dz)||1
   const isAir=effect.kind==='air-to-air-missile'||effect.kind==='gun'
   const endpoint:Point=effect.hit||effect.kind==='bomb'||effect.kind==='air-to-ground-missile'?target:[target[0]-dz/length*.48,target[1]+dx/length*.48]
@@ -68,18 +41,19 @@ export function weaponPath(effect:WeaponEffect,local:number,target:Point=effect.
     const t=clamp01(local)
     return {endpoint,position,height:lerp(.96,.08,t)+Math.sin(t*Math.PI)*.35,isAir:false}
   }
+  if (isAir) return {endpoint, position, height: lerp(effect.fromHeight ?? .76, effect.toHeight ?? .76, clamp01(local)), isAir}
   const fromHeight=effect.kind==='sam'||effect.kind==='aaa'?.12:.76
   const toHeight=effect.kind==='sam'||effect.kind==='aaa'?.76:.1
-  return {endpoint,position,height:isAir?.76:lerp(fromHeight,toHeight,clamp01(local)),isAir}
+  return {endpoint,position,height:lerp(fromHeight,toHeight,clamp01(local)),isAir}
 }
 
-export function weaponTangent(effect:WeaponEffect,local:number,target:Point=effect.to){
+export function weaponTangent(effect:RenderWeapon,local:number,target:Point=effect.to){
   const before=weaponPath(effect,Math.max(0,local-.002),target),after=weaponPath(effect,Math.min(1,local+.002),target)
   const dx=after.position[0]-before.position[0],dy=after.height-before.height,dz=after.position[1]-before.position[1],length=Math.hypot(dx,dy,dz)||1
   return [dx/length,dy/length,dz/length] as const
 }
 
-export function weaponTrail(effect:WeaponEffect,local:number,target:Point=effect.to,hitscan=effect.kind==='gun'){
+export function weaponTrail(effect:RenderWeapon,local:number,target:Point=effect.to,hitscan=effect.kind==='gun'){
   const current=weaponPath(effect,hitscan?1:local,target),tail=weaponPath(effect,hitscan?0:Math.max(0,local-.22),target)
   return [[tail.position[0]-current.position[0],tail.height-current.height,tail.position[1]-current.position[1]],[0,0,0]] as const
 }

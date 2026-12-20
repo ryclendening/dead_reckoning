@@ -26,6 +26,8 @@ export function advanceFrameClock(clock: FrameClock, target: number, wallTime: n
     clock.lastTargetWallTime = wallTime
   }
   clock.target = target
-  clock.time = Math.max(clock.time, Math.min(target, clock.time + Math.max(0, delta) * clock.rate))
+  // After a long render stall the next update may contain many snapshots.
+  // Stay within one 20 Hz tick so damage and exits don't outrun the jets.
+  clock.time = Math.max(clock.time, target - .05, Math.min(target, clock.time + Math.max(0, delta) * clock.rate))
   return clock.time
 }

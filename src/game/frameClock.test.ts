@@ -25,6 +25,14 @@ describe('frame clock', () => {
     }
   })
 
+  it('catches up to the latest pair of snapshots after a stalled render', () => {
+    const clock = createFrameClock(1, 1)
+    const time = advanceFrameClock(clock, 3, 3, .016)
+    expect(time).toBeGreaterThanOrEqual(2.95)
+    expect(time).toBeLessThanOrEqual(3)
+    expect(advanceFrameClock(clock, 3, 3.06, .06)).toBe(3)
+  })
+
   it('does not move backward when a target is repeated or rewound', () => {
     const clock = createFrameClock(3, 0)
     expect(advanceFrameClock(clock, 3, .02, .02)).toBe(3)

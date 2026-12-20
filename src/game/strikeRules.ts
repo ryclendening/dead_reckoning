@@ -6,6 +6,7 @@ export const BOMBER_PAYLOADS = 3
 export const BOMBER_DAMAGE = 100
 export const BOMBER_BASE_DAMAGE = 50
 export const FIGHTER_STRIKE_DAMAGE = 40
+export const GROUND_ATTACK_IMPACT_SECONDS = .6
 export const MAX_BOMBING_TARGETS = 3
 
 export interface GroundAttackProfile {

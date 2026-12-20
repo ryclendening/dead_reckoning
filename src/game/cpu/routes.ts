@@ -15,7 +15,7 @@ function withinRadius(point: Point, center: Point, radius: number): boolean {
 export const CPU_PROFILES = {
   easy: { offsets: [0, 2, -2, 4, -4, 7, -7], releases: [0, .3, -.3, .7, -.7], expansions: 64, sectors: 4, purchases: 4 },
   medium: { offsets: [0, 2, -2, 4, -4, 7, -7], releases: [0, .3, -.3, .7, -.7, 1.3, -1.3], expansions: 180, sectors: 8, purchases: 4 },
-  hard: { offsets: [0, 2, -2, 4, -4, 7, -7, 10, -10], releases: [0, .25, -.25, .5, -.5, 1, -1, 1.6, -1.6, 2.2, -2.2], expansions: 420, sectors: 12, purchases: 4 },
+  hard: { offsets: [0, 2, -2, 4, -4, 7, -7, 10, -10], releases: [0, .3, -.3, .7, -.7, 1.3, -1.3, 1.6, -1.6, 2.2, -2.2], expansions: 420, sectors: 12, purchases: 4 },
 } satisfies Record<CpuDifficulty, { offsets: number[]; releases: number[]; expansions: number; sectors: number; purchases: number }>
 /** Expected known-site hits that can arrive by the chosen release time.
  * Geometry follows the planned ingress; no enemy orders or future rolls enter. */
@@ -79,6 +79,33 @@ function rankRoutes(view: CpuPlanningView, orders: Squadron[], work: RouteWork) 
   return orders.map(order => ({
     order, risk: orderRisk(view, order), length: routeDistance(order.route),
   }))
+}
+/** Compare the flown approach as well as the release point. A bend that brings
+ * a fighter around a defense can matter even when both routes release nearby. */
+export function differentStrikeIngress(a: Squadron, b: Squadron, target: Point): boolean {
+  // At the six-unit release limit, this is about 3.26 units along the rim.
+  const MIN_RELEASE_BEARING_SEPARATION = .55
+  const MIN_INGRESS_MIDPOINT_SEPARATION = 3.5
+  const releaseBearing = (order: Squadron) => {
+    const p = order.routeIngress.at(-1)!
+    return Math.atan2(p[1]-target[1], p[0]-target[0])
+  }
+  const delta = Math.atan2(Math.sin(releaseBearing(a)-releaseBearing(b)), Math.cos(releaseBearing(a)-releaseBearing(b)))
+  if (Math.abs(delta) >= MIN_RELEASE_BEARING_SEPARATION) return true
+  const midpoint = (route: Point[]): Point => {
+    const half = routeDistance(route)/2
+    let traveled = 0
+    for (let i=1; i<route.length; i++) {
+      const length = distance(route[i-1],route[i])
+      if (traveled+length >= half) {
+        const t = length ? (half-traveled)/length : 0
+        return [route[i-1][0]+(route[i][0]-route[i-1][0])*t,route[i-1][1]+(route[i][1]-route[i-1][1])*t]
+      }
+      traveled += length
+    }
+    return route.at(-1)!
+  }
+  return distance(midpoint(a.routeIngress),midpoint(b.routeIngress)) >= MIN_INGRESS_MIDPOINT_SEPARATION
 }
 /** Additive route-ranking costs, not promises about combat damage. Actual
  * payload/loss estimates and mission choice still use the shared engine model. */
@@ -158,6 +185,12 @@ export function missionOrders(view: CpuPlanningView, formation: Squadron, missio
     return [{...order,route:recovery.normalizedRoute,plannedRecoveryFieldId:recovery.intendedField.id}]
   })
   const ranked = rankRoutes(view, orders, work).sort((a, b) => a.risk - b.risk || a.length - b.length)
+  // A safe detour to a patrol station can arrive after the incoming strike.
+  // Reserve one of the three slots for the earliest arrival.
+  if (mission === 'defensive-cap' || mission === 'forward-patrol') {
+    const first = orders.sort((a,b) => routeDistance(a.routeIngress) - routeDistance(b.routeIngress))[0]
+    return first ? [first, ...ranked.map(r => r.order).filter(o => o !== first).slice(0, 2)] : []
+  }
   if (mission !== 'base-strike') return ranked.slice(0, 3).map(candidate => candidate.order)
   const safest = ranked.slice(0, 2).map(candidate => candidate.order)
   const fastest = ranked.sort((a, b) => a.length - b.length || a.risk - b.risk)[0]?.order
@@ -248,5 +281,9 @@ export function strikeOrders(view: CpuPlanningView, fighter: Squadron, target: C
   const safe = [...ranked].sort((a, b) => a.risk - b.risk || a.length - b.length).map(candidate => candidate.order)
   const fast = ranked.sort((a, b) => a.length - b.length || a.risk - b.risk).map(candidate => candidate.order)
   const retained=[...safe.slice(0,2),...fast.slice(0,2),...(optimized?[optimized]:[])]
+  if (view.cpu.difficulty === 'hard' && target.kind === 'base') {
+    const alternate = safe.find(candidate=>retained.every(order=>differentStrikeIngress(candidate,order,target.position)))
+    if (alternate) retained.push(alternate)
+  }
   return [...new Map(retained.map(o=>[JSON.stringify([o.route,o.plannedRecoveryFieldId]),o])).values()]
 }

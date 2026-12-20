@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { ConfirmAction } from './ConfirmAction'
 import { PhaseHelp } from './PhaseHelp'
-import { AlertTriangle, Bomb as BombIcon, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CornerUpLeft, Crosshair, Eye, List, LocateFixed, RotateCcw, Route, Trash2, Undo2 } from 'lucide-react'
+import { ClipboardList, Menu, Plane, PlaneLanding, PlaneTakeoff, Fuel, AlertTriangle, Bomb as BombIcon, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, Eye, List, LocateFixed, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import type { RouteBudget } from '../game/forwardBasing'
 import { formationStatus, recoveryReasonLabel } from '../game/formationStatus'
 import { contactTracksAt } from '../game/contactTracks'
@@ -26,6 +27,10 @@ export function ContactTracks({result,seconds,home,onFocus}:{result?:RoundResult
   </details>
 }
 
+const phases: Partial<Record<Phase, string>> = {
+  deploy: 'Deploy', plan: 'Plan', execute: 'Execute', debrief: 'Debrief', adapt: 'Resupply',
+}
+
 export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot, onMenu, onlineStatus }: {
   round: number
   phase: Phase
@@ -35,10 +40,21 @@ export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot,
   onMenu: () => void
   onlineStatus?: string
 }) {
-  const phaseName = phase === 'adapt' ? 'Resupply' : phase[0].toUpperCase() + phase.slice(1)
+  const steps = Object.entries(phases).filter(([id]) => round === 1 || id !== 'deploy')
   return <header className="topbar match-header">
-    <button type="button" className="menu-button" onClick={onMenu}>{onlineStatus ? 'Exit match' : 'Menu'}</button>
-    <div className="match-round"><span>Round {round}/{CAMPAIGN_ROUND_LIMIT}</span><strong>{phaseName}</strong></div>
+    <div className="match-round">
+      <i className="rank-stripes" aria-hidden="true"/>
+      <button type="button" className="menu-button" aria-label={onlineStatus ? 'Exit match' : 'Menu'}
+        title={onlineStatus ? 'Exit match' : 'Menu'} onClick={onMenu}><Menu aria-hidden="true"/></button>
+      <span>Round {round}/{CAMPAIGN_ROUND_LIMIT}</span>
+    </div>
+    <ol className="phase-track" aria-label="Round phases">
+      {phases[phase] ? steps.map(([id, label], index) =>
+        <li key={id} aria-current={phase === id ? 'step' : undefined}>
+          {index > 0 && <ChevronRight aria-hidden="true"/>}<span>{label}</span>
+        </li>
+      ) : <li aria-current="step"><span>Results</span></li>}
+    </ol>
     <div className="match-header-actions">
       {onlineStatus ? <span className="match-connection" role="status">{onlineStatus}</span> : <details className="dev-menu">
         <summary>Dev <ChevronDown/></summary>
@@ -91,6 +107,7 @@ export function CommandShelf({
   onProtectFlight,onReconPosture,onClear,onUndoWaypoint,onCommit,onClose,step,reviewedIds,
   reviewedCount,totalCount,groundTargets=[],allowEmptyCommit=false,onlineLock=false,cpuPlanning=false,
 }:CommandShelfProps){
+  const groundOnly = useRef<HTMLDialogElement>(null)
   const editing=step==='route'
   const isFighter=squadron.role==='fighter'
   const isBomber=squadron.role==='bomber'
@@ -104,22 +121,36 @@ export function CommandShelf({
     :squadron.protectedTargetId?'Escort'
     :hasRoute?templateFor(squadron.mission).label
     :isFighter?'Tap to plot patrol':'Tap to plot recon'
+  const confirmGroundOnly = !reviewedCount && totalCount > 0
   const commitButton=reviewedCount>0||allowEmptyCommit
-    ?<button type="button" className="shelf-primary" disabled={cpuPlanning} onClick={onCommit}>{cpuPlanning?'CPU orders…':onlineLock?'Lock orders':'Commit round'} <ChevronRight/></button>
+    ?<button type="button" className="shelf-primary" disabled={cpuPlanning} onClick={() => confirmGroundOnly ? groundOnly.current?.showModal() : onCommit()}>{cpuPlanning?'CPU orders…':onlineLock?'Lock orders':'Commit round'} <ChevronRight/></button>
     :null
 
   return <section className="phase-panel planning-strip" aria-label="Planning command shelf">
     <div className="planning-strip-status" aria-live="polite">
-      <span>{routeNotice??(editing?`${squadron.callsign} · ${routeStatus}`:totalCount?'Tap an airfield’s aircraft count':'No aircraft available')}</span>
-      {!editing&&totalCount>0?<b>{reviewedCount} / {totalCount} ready</b>:null}
-      {editing&&hasRoute&&routeBudget&&!routeNotice?<b data-low={routeBudget.remainingRange<5} title="Fuel remaining after reserving recovery">{routeBudget.remainingRange.toFixed(1)} fuel left</b>:null}
+      {editing ? <>
+        <span className="order-name"><Plane aria-hidden="true"/>{squadron.callsign} · {routeStatus}</span>
+        {hasRoute && routeBudget && <b className="fuel-budget" data-low={routeBudget.remainingRange<5} title="Fuel remaining after reserving recovery">
+          <Fuel aria-hidden="true"/>{routeBudget.remainingRange.toFixed(1)} fuel left
+          <meter min="0" max={routeBudget.maxDistance} value={Math.max(0,routeBudget.remainingRange)} aria-label="Fuel remaining after recovery"/>
+        </b>}
+      </> : <>
+        <span className="order-name"><ClipboardList aria-hidden="true"/>Flight orders</span>
+        {totalCount > 0 && <b>{reviewedCount} / {totalCount} ready</b>}
+        {!routeNotice && <span className="order-hint">{!totalCount ? 'No aircraft available' : reviewedCount === totalCount
+          ? 'All flights have orders.' : reviewedCount ? 'Flights without orders stay grounded.' : 'Tap an airfield’s aircraft count'}</span>}
+      </>}
+      {routeNotice && <span className="order-warning" role="alert">{routeNotice}</span>}
     </div>
-    <div className={`phase-panel-footer planning-strip-actions${onlineLock&&!editing?' online-commit-first':''}`}>
+    <div key={step} className={`phase-panel-footer planning-strip-actions${onlineLock&&!editing?' online-commit-first':''}`}>
       {editing?<>
-        <button type="button" className="plan-icon" aria-label="Undo last waypoint" title="Undo waypoint" disabled={!onUndoWaypoint} onClick={onUndoWaypoint}><Undo2/></button>
-        <button type="button" className="plan-icon" aria-label={editingReturn?'Clear return':isBomber?'Clear route':'Reset order'} title={editingReturn?'Clear return':isBomber?'Clear route':'Reset order'} disabled={!hasRoute} onClick={onClear}><Trash2/></button>
+        <button type="button" className="plan-icon" aria-label="Undo last waypoint" title="Undo waypoint" disabled={!onUndoWaypoint} onClick={onUndoWaypoint}><Undo2/><span>Undo</span></button>
+        <button type="button" className="plan-icon" aria-label={editingReturn?'Clear return':isBomber?'Clear route':'Reset order'} title={editingReturn?'Clear return':isBomber?'Clear route':'Reset order'} disabled={!hasRoute} onClick={onClear}><Trash2/><span>Reset</span></button>
         {onRouteLegChange?<button type="button" className="plan-icon" aria-pressed={editingReturn} aria-label={editingReturn?'Edit outbound route':'Edit return route'}
-          title={editingReturn?'Outbound':'Return'} onClick={()=>onRouteLegChange(editingReturn?'route':'return')}>{editingReturn?<Route/>:<CornerUpLeft/>}</button>:null}
+          title={editingReturn?'Outbound':'Return'} onClick={()=>onRouteLegChange(editingReturn?'route':'return')}>
+          {editingReturn?<PlaneTakeoff/>:<PlaneLanding/>}
+          <span>{editingReturn?'Outbound':'Return'}</span>
+        </button>:null}
         {isFighter&&!editingReturn?<select className="planning-escort" aria-label="Escort flight" value={squadron.protectedTargetId??''} onChange={event=>onProtectFlight?.(event.target.value)}>
           <option value="" disabled>Escort</option>
           {eligibleEscorts.map(flight=><option key={flight.id} value={flight.id}>{flight.callsign}</option>)}
@@ -132,6 +163,9 @@ export function CommandShelf({
         <button type="button" className="phase-primary planning-done" onClick={onClose}><Check/>Done</button>
       </>:commitButton}
     </div>
+    {confirmGroundOnly && !editing && <ConfirmAction dialog={groundOnly} title="Keep all aircraft grounded?"
+      description="No flights have orders. Your ground defenses will still operate, but no aircraft will launch this round."
+      action={onlineLock ? 'Lock orders' : 'Commit round'} onConfirm={onCommit}/>}
   </section>
 }
 
@@ -173,7 +207,7 @@ export function ObserveEventFeed({events,progress,duration=22,onFocus}:{events:C
   </section>
 }
 
-export function FormationDock({squadrons,bases,result,progress,selectedId,followId,onSelect,onClearFollow,onAirfield}:{squadrons:Squadron[];bases:Asset[];result?:RoundResult;progress:number;selectedId:string;followId?:string;onSelect:(id:string)=>void;onClearFollow:()=>void;onAirfield:()=>void}){
+export function FormationDock({squadrons,bases,result,progress,selectedId,onSelect}:{squadrons:Squadron[];bases:Asset[];result?:RoundResult;progress:number;selectedId:string;onSelect:(id:string)=>void}){
   const [view,setView]=useState<'closed'|'details'|'roster'>('closed')
   const active=squadrons.find(s=>s.id===selectedId)??squadrons[0]
   if(!active)return null
@@ -189,8 +223,18 @@ export function FormationDock({squadrons,bases,result,progress,selectedId,follow
   const protectedAsset=active.protectedPoint?bases.find(asset=>Math.hypot(asset.position[0]-active.protectedPoint![0],asset.position[1]-active.protectedPoint![1])<.01):undefined
   const missionLabel=templateFor(active.mission).label.toUpperCase()
   return <section className={`execution-shelf ${view!=='closed'?'expanded':''}`} aria-label="Formation command shelf">
-    {view==='details'?<div className="execution-detail"><div className="execution-detail-head"><span>FORMATION STATUS</span><b>{active.callsign}</b></div><div className="execution-detail-grid"><div><small>ACTIVITY</small><b>{activity}</b><span>{targetContext}</span></div><div><small>MISSION</small><b>{missionLabel}</b><span>{active.mission==='base-strike'?'ATTACK SELECTED GROUND TARGET · NO VOLUNTARY INTERCEPTS':active.mission==='bomb'?`BOMBING ${active.bombingTargets?.length??0} TARGETS · NO VOLUNTARY INTERCEPTS`:active.mission==='transit'?'FLY TO AIRFIELD · NO VOLUNTARY INTERCEPTS':active.mission==='defensive-cap'?`${protectedFlight?`ESCORT ${protectedFlight.callsign}`:`PROTECT ${protectedAsset?.name??protectedAsset?.kind.toUpperCase()??'MAP POINT'}`} · VISIBLE AREA · BREAK AT EDGE`:active.mission==='forward-patrol'?'HUNT IN ROUTE CORRIDOR · BREAK AT EDGE':active.role==='fighter'?'INTERCEPTS CONTACTS INSIDE RESPONSIBILITY':active.role==='recon'?`SEARCH · ${(active.reconPosture??'aggressive').toUpperCase()} RTB CONDITION`:'TRANSIT OR BOMBING FORMATION'}</span></div><div><small>FORMATION</small><b>{frame.aircraft} / {active.maxAircraft} AIRCRAFT</b><span>{Math.round(frame.strength)}% STRENGTH · {Math.round(frame.morale)} MORALE</span></div><div><small>ROUTE</small><b>{frame.traveledDistance.toFixed(1)} RANGE FLOWN</b><span>{missionLabel}</span></div></div><div className="activity-key" aria-label="Tactical glyph key"><span>〉 CLOSE</span><span>⊗ ENGAGED</span><span>△ CHASE</span><span>◇ RETURN</span></div></div>:null}
+    {view==='details'?<div className="execution-detail"><div className="execution-detail-head"><span>FORMATION STATUS</span><b>{active.callsign}</b></div><div className="execution-detail-grid"><div><small>ACTIVITY</small><b>{activity}</b><span>{targetContext}</span></div><div><small>MISSION</small><b>{missionLabel}</b><span>{active.mission==='base-strike'?'ATTACK SELECTED GROUND TARGET · NO VOLUNTARY INTERCEPTS':active.mission==='bomb'?`BOMBING ${active.bombingTargets?.length??0} TARGETS · NO VOLUNTARY INTERCEPTS`:active.mission==='transit'?'FLY TO AIRFIELD · NO VOLUNTARY INTERCEPTS':active.mission==='defensive-cap'?`${protectedFlight?`ESCORT ${protectedFlight.callsign}`:`PROTECT ${protectedAsset?.name??protectedAsset?.kind.toUpperCase()??'MAP POINT'}`} · VISIBLE AREA · BREAK AT EDGE`:active.mission==='forward-patrol'?'CHASE VISUAL CONTACTS · RADAR TRACKS INSIDE CORRIDOR':active.role==='fighter'?'INTERCEPTS CONTACTS INSIDE RESPONSIBILITY':active.role==='recon'?`SEARCH · ${active.reconPosture==='conservative'?'PASSIVE':'AGGRESSIVE'} RTB CONDITION`:'TRANSIT OR BOMBING FORMATION'}</span></div><div><small>FORMATION</small><b>{frame.aircraft} / {active.maxAircraft} AIRCRAFT</b><span>{Math.round(frame.strength)}% STRENGTH · {Math.round(frame.morale)} MORALE</span></div><div><small>ROUTE</small><b>{frame.traveledDistance.toFixed(1)} RANGE FLOWN</b><span>{missionLabel}</span></div></div><div className="activity-key" aria-label="Tactical glyph key"><span>〉 CLOSE</span><span>⊗ ENGAGED</span><span>△ CHASE</span><span>◇ RETURN</span></div></div>:null}
     {view==='roster'?<div className="execution-roster"><header><span><List/> ALL FORMATIONS</span><button onClick={()=>setView('closed')}>CLOSE</button></header><div>{groups.map(group=><section key={group.base.id} className="formation-base-group"><div className="formation-base-heading"><b>{airfieldLabel(group.base)}</b><span>{group.formationIds.length} BASED</span></div>{group.formationIds.map(id=>{const item=squadronById.get(id);if(!item)return null;const itemFrame=frameFor(item,result,progress),RoleIcon=ROLE_ICONS[item.role];return <button key={id} className={`observe-roster-row ${id===active.id?'active':''}`} onClick={()=>{onSelect(id);setView('closed')}}><span><RoleIcon/></span><b>{item.callsign}</b><small>{modeLabel(itemFrame.mode)} · {itemFrame.aircraft} AIRCRAFT</small><ChevronRight/></button>})}</section>)}</div></div>:null}
-    <div className="execution-shelf-main"><button className="execution-identity" aria-expanded={view==='details'} onClick={()=>setView(current=>current==='details'?'closed':'details')}><span><ActiveRoleIcon/></span><b>{active.callsign}</b><small>{activity} · {frame.aircraft} AIRCRAFT · DETAILS</small>{view==='details'?<ChevronDown className="execution-disclosure"/>:<ChevronUp className="execution-disclosure"/>}</button><button className={`execution-roster-toggle ${view==='roster'?'active':''}`} onClick={()=>setView(current=>current==='roster'?'closed':'roster')}><List/> ALL {squadrons.length}</button>{followId?<button className="execution-action" onClick={onClearFollow}>CLEAR FOLLOW</button>:<button className="execution-action" onClick={onAirfield}><LocateFixed/> AIRFIELD</button>}</div>
+    <div className="execution-shelf-main">
+      <button className="execution-identity" aria-expanded={view==='details'} onClick={()=>setView(current=>current==='details'?'closed':'details')}>
+        <span><ActiveRoleIcon/></span><b>{active.callsign}</b>
+        <small>{activity} · {frame.aircraft} AIRCRAFT</small>
+        {view==='details'?<ChevronDown className="execution-disclosure"/>:<ChevronUp className="execution-disclosure"/>}
+      </button>
+      <button className={`execution-roster-toggle ${view==='roster'?'active':''}`} aria-expanded={view==='roster'}
+        onClick={()=>setView(current=>current==='roster'?'closed':'roster')}>
+        All {squadrons.length}{view==='roster'?<ChevronDown/>:<ChevronUp/>}
+      </button>
+    </div>
   </section>
 }

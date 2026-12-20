@@ -67,19 +67,35 @@ describe('Resupply',()=>{
     expect(catalog).toContain('<b>Recon</b></span><span class="store-offer-price">$120M</span>')
     expect(catalog).toMatch(/<b>Bomber<\/b><\/span><span class="store-offer-price">.*?<\/svg>\$240M<\/span>/)
     expect(catalog).toContain('4 aircraft · Home base next round')
+    expect(catalog).toContain('Patrol, escort a flight, or strike a confirmed site.')
+    expect(catalog).toContain('$40M left after purchase')
     expect(catalog).not.toContain('<b>SAM</b>')
   })
 
-  it('lists all ground offers and deployment limits in the full-screen store',()=>{
+  it('lists all ground offers and deployment limits in the store',()=>{
     const catalog = renderCatalog('Ground')
     expect(catalog).toContain('aria-pressed="true">Ground</button>')
     expect(catalog).toContain('<dialog')
+    expect(catalog).toContain('$120M left after building')
     expect(catalog).toContain('<b>Forward base</b></span><span class="store-offer-price">$80M</span>')
     expect(catalog).toContain('<b>Decoy</b></span><span class="store-offer-price">$40M</span>')
     expect(catalog).toContain('<b>AAA</b></span><span class="store-offer-price">$60M</span>')
     expect(catalog).toContain('<b>SAM</b><small>1/3 operational</small></span><span class="store-offer-price">$140M')
     expect(catalog).toContain('<b>Radar</b><small>1/2 operational</small></span><span class="store-offer-price">$180M')
     expect(catalog).not.toContain('<b>Fighter</b>')
+  })
+
+  it('keeps round advancement out of site placement and requires a preview to confirm', () => {
+    const placement = (preview: boolean) => renderToStaticMarkup(<ResupplyPanel match={state()}
+      selectedTarget={{ kind: 'campaign', id: 'campaign' }} purchaseCategory="Ground" onPurchaseCategoryChange={noop}
+      onCloseTarget={noop} onPurchase={noop} onNextRound={noop} procurementMode="placing" procurementActionId="build-fob"
+      onProcurementMode={noop} onProcurementAction={noop} hasPlacementPreview={preview} onConfirmPlacement={noop} onCancelPlacement={noop}/>)
+    expect(placement(false)).toContain('Tap a highlighted hex.')
+    expect(placement(false)).not.toContain('Confirm build')
+    const ready = placement(true)
+    expect(ready).toContain('Confirm build')
+    expect(ready).toContain('Clear site')
+    expect(ready).not.toContain('Plan round')
   })
 
   it('shows both upgrade branches and locks the other choice after installing one', () => {

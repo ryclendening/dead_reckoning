@@ -60,8 +60,10 @@ function numericalCueAt(sequence:FighterCombatSequence,seconds:number){
   const exchange=latestAt(sequence.exchanges.filter(item=>item.phase==='merged'&&item.numericalAssessment),seconds)
   if(!exchange?.numericalAssessment)return undefined
   const attackerFriendly=sequence.engagement.sides.friendly.includes(exchange.attackerId)
-  const friendlyDelta=(attackerFriendly?1:-1)*exchange.numericalAssessment.hitProbabilityDelta
-  return friendlyDelta>=.05?'FRIENDLY ADVANTAGE' as const:friendlyDelta<=-.05?'HOSTILE ADVANTAGE' as const:undefined
+  const { classification } = exchange.numericalAssessment
+  if (classification === 'even') return undefined
+  const attackerAdvantaged = classification === 'advantaged' || classification === 'overwhelming'
+  return attackerFriendly === attackerAdvantaged ? 'FRIENDLY ADVANTAGE' as const : 'HOSTILE ADVANTAGE' as const
 }
 
 /**

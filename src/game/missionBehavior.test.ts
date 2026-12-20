@@ -166,7 +166,18 @@ describe('mission-based aircraft behavior',()=>{
 
     while(!simulation.complete)simulation.advance()
     const dogfight=simulation.result.combatSequences.find(sequence=>sequence.kind==='dogfight')
-    expect(dogfight?.exchanges.some(exchange=>exchange.phase==='merged')).toBe(true)
+    const opening = dogfight?.exchanges[0]
+    expect(opening).toMatchObject({phase:'opening-fire',attackerId:'viper',defenderId:'red-fighter'})
+    const response = dogfight?.exchanges.find(exchange=>exchange.phase==='merged')
+    expect(response).toMatchObject({attackerId:'red-fighter',defenderId:'viper'})
+    const defenderTrack = simulation.result.unitTracks.find(track=>track.unitId==='red-fighter')!
+    const responseFrame = defenderTrack.frames.find(frame=>frame.time>=opening!.time&&frame.mode==='dogfighting')!
+    const pursuerPosition = simulation.result.unitTracks.find(track=>track.unitId==='viper')!.frames
+      .find(frame=>frame.time===responseFrame.time)!.position
+    const [x,z] = responseFrame.position
+    const separation = Math.hypot(pursuerPosition[0]-x,pursuerPosition[1]-z)
+    expect(responseFrame.facing[0]-x).toBeCloseTo((pursuerPosition[0]-x)/separation)
+    expect(responseFrame.facing[1]-z).toBeCloseTo((pursuerPosition[1]-z)/separation)
     for(const id of engagement!.participantIds){
       const frames=simulation.result.unitTracks.find(track=>track.unitId===id)!.frames.filter(frame=>frame.mode==='dogfighting')
       expect(frames.length).toBeGreaterThan(1)

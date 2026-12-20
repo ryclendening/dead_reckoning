@@ -18,7 +18,8 @@ import { threatRouteCost } from './routeSearch'
 import type { Asset, MatchState, Point } from '../types'
 
 function setup(home:Point=[0,0],target:Point=[20,0]) {
-  let s=createMatch(7301,'hard')
+  // This fixture replaces both deployment regions and tests fixed, flat geometry.
+  let s=createMatch(7301,'hard',false)
   s={...s,phase:'adapt',round:2,baseExposure:80,enemyBaseHealth:100,enemyAssets:s.enemyAssets.filter(a=>a.kind==='base').map(a=>({...a,position:home,health:100})),
     playerAssets:s.playerAssets.filter(a=>a.kind==='base').map(a=>({...a,position:target})),squadrons:s.squadrons.map(u=>({...u,sortieOrdered:false})),cpu:{...s.cpu!,plan:undefined,intent:undefined,logistics:16,mappedAreas:[],traffic:[]}}
   // Single-striker geometry fixture also covers continued legacy campaigns.
@@ -201,7 +202,8 @@ describe('CPU v2 behavioral acceptance',()=>{
     expect(result.baseDamage).toBe(0)
     s=beginNextRound(openAdaptPhase(applyRound(s,result)))
     expect(s.cpu!.plan!.orders[0].strikeTargetId).toBe('p-base')
-    expect(resolveRound(s).baseDamage).toBe(40)
+    expect(s.cpu!.spending).toContainEqual(expect.objectContaining({action:'buy-fighter',cost:16}))
+    expect(resolveRound(s).baseDamage).toBe(80)
   })
   it('buys a home-based striker for a recovered target without waiting for pressure',()=>{
     const initial=setup();initial.round=1;initial.baseExposure=46;initial.cpu!.reserves=0
@@ -266,8 +268,8 @@ describe('CPU v2 behavioral acceptance',()=>{
     expect(score(orders,o=>o.role==='recon'?.5:0)).toBe(.5)
   })
 
-  it.each(['red-fighter','red-fighter-2'])('builds, transits and uses a FOB for %s to enable a previously unreachable strike',fighterId=>{
-    let s=setup([0,0],[33,0]);s.round=1;s.cpu!.mappedAreas=[[9,0],[10,0]]
+  it.each([['red-fighter',1],['red-fighter-2',1],['red-fighter',CAMPAIGN_ROUND_LIMIT-2]] as const)('builds, transits and uses a FOB for %s starting in round %i',(fighterId,round)=>{
+    let s=setup([0,0],[33,0]);s.round=round;s.cpu!.mappedAreas=[[9,0],[10,0]]
     if(fighterId==='red-fighter-2'){s.cpu!.formations.push({...s.cpu!.formations[0],id:fighterId,callsign:'BOGEY 2'});s.cpu!.formations[0]={...s.cpu!.formations[0],aircraft:0,strength:0,status:'destroyed'};s.cpu!.reserves=0}
     expect(planCpu(cpuPlanningView(s)!).orders.find(o=>o.id===fighterId)!.strikeTargetId).toBeUndefined()
     s=maintainCpu(s)

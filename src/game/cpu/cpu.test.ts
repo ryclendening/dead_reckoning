@@ -87,12 +87,15 @@ describe('CPU campaign planning', () => {
     expect(groundAttackDamage(bomber,'sam')).toBe(100)
     initial.cpu.sites=[]
     expect(bomberActions(initial,{expansions:0,rejected:[]},bomber).some(candidate=>candidate.orders.some(order=>order.role==='bomber'&&order.mission==='bomb'))).toBe(false)
-    initial.cpu.sites=[{id:'known-base',kind:'base',position:[home[0]+48,home[1]],health:100,maxHealth:100,observedRound:1}]
+    initial.cpu.sites=[{id:'known-base',kind:'base',position:[home[0]+37,home[1]],health:100,maxHealth:100,observedRound:1}]
     const homeField=initial.assets.find(asset=>asset.kind==='base')!
     const fob={...homeField,id:'cpu-fob',kind:'fob' as const,position:[home[0]+18,home[1]] as [number,number],operational:true,capacity:2,basedFormationIds:[]}
     initial.assets.push(fob)
     const staged=bomberActions(initial,{expansions:0,rejected:[]},bomber).map(candidate=>candidate.orders.find(order=>order.id===bomber.id)!)
     expect(staged.some(order=>order.mission==='transit'&&order.plannedRecoveryFieldId==='cpu-fob')).toBe(true)
+    // A shorter flight still needs enough range for the release and return.
+    initial.cpu.sites[0].position=[home[0]+48,home[1]]
+    expect(bomberActions(initial,{expansions:0,rejected:[]},bomber)).toHaveLength(0)
   })
 
   it('freezes orders before player planning, and hidden player changes cannot affect a fresh planning view', () => {

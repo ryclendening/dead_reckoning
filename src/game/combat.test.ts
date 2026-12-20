@@ -125,7 +125,13 @@ describe('fighter combat probabilities',()=>{
     if(!sequence||sequence.kind!=='dogfight')throw new Error('Expected fighter duel.')
     const ordinary=sequence.exchanges.filter(exchange=>exchange.phase==='merged'&&exchange.resolution==='probability')
     expect(ordinary.length).toBeGreaterThan(0)
-    expect(ordinary.every(exchange=>exchange.probability?.modifiers[0]?.source==='numbers'&&exchange.numericalAssessment&&exchange.probability.finalHitProbability===Math.max(.1,Math.min(.9,.69+exchange.probability.modifiers.reduce((sum,modifier)=>sum+modifier.delta,0)))&&exchange.hit===((exchange.probability.roll)<exchange.probability.finalHitProbability))).toBe(true)
+    for (const exchange of ordinary) {
+      const probability = exchange.probability!
+      expect(exchange.numericalAssessment).toBeDefined()
+      expect(probability.modifiers.every(modifier => modifier.source === 'mission')).toBe(true)
+      expect(probability.finalHitProbability).toBeCloseTo(Math.max(.1, Math.min(.9, .69 + probability.modifiers.reduce((sum, modifier) => sum + modifier.delta, 0))))
+      expect(exchange.hit).toBe(probability.roll < probability.finalHitProbability)
+    }
     expect(sequence.exchanges.filter(exchange=>exchange.phase==='merged').every(exchange=>exchange.resolution==='probability')).toBe(true)
   })
 
@@ -192,15 +198,15 @@ describe('fighter numerical advantage',()=>{
   it('converts living authoritative strength into bounded force-ratio tiers',()=>{
     expect(calculateFighterSidePower([{strength:100}])).toBe(1)
     expect(calculateFighterSidePower([{strength:100},{strength:100}])).toBe(2)
-    expect(evaluateFighterNumericalAdvantage(2,1)).toMatchObject({forceRatio:2,classification:'overwhelming',hitProbabilityDelta:.1})
-    expect(evaluateFighterNumericalAdvantage(1,2)).toMatchObject({forceRatio:.5,classification:'overmatched',hitProbabilityDelta:-.1})
-    expect(evaluateFighterNumericalAdvantage(0,0)).toMatchObject({forceRatio:1,classification:'even',hitProbabilityDelta:0})
+    expect(evaluateFighterNumericalAdvantage(2,1)).toMatchObject({forceRatio:2,classification:'overwhelming'})
+    expect(evaluateFighterNumericalAdvantage(1,2)).toMatchObject({forceRatio:.5,classification:'overmatched'})
+    expect(evaluateFighterNumericalAdvantage(0,0)).toMatchObject({forceRatio:1,classification:'even'})
   })
 
   it('uses current damaged power and remains symmetric around parity',()=>{
-    expect(evaluateFighterNumericalAdvantage(1.3,1)).toMatchObject({classification:'advantaged',hitProbabilityDelta:.05})
-    expect(evaluateFighterNumericalAdvantage(.75,1)).toMatchObject({classification:'disadvantaged',hitProbabilityDelta:-.05})
-    expect(evaluateFighterNumericalAdvantage(1,1).hitProbabilityDelta).toBe(0)
+    expect(evaluateFighterNumericalAdvantage(1.3,1)).toMatchObject({classification:'advantaged'})
+    expect(evaluateFighterNumericalAdvantage(.75,1)).toMatchObject({classification:'disadvantaged'})
+    expect(evaluateFighterNumericalAdvantage(1,1)).not.toHaveProperty('hitProbabilityDelta')
     expect(Number.isFinite(evaluateFighterNumericalAdvantage(1,0).forceRatio)).toBe(true)
   })
 })
@@ -219,7 +225,13 @@ describe('shared multi-formation fighter engagements',()=>{
     expect(sequence.engagement.participants.filter(participant=>participant.id==='red-fighter')).toHaveLength(1)
     const merged=sequence.exchanges.filter(exchange=>exchange.phase==='merged'&&exchange.resolution==='probability')
     expect(merged.some(exchange=>exchange.numericalAssessment?.classification==='overwhelming')).toBe(true)
-    expect(merged.some(exchange=>exchange.probability?.modifiers.some(modifier=>modifier.source==='numbers'))).toBe(true)
+    expect(merged.some(exchange=>exchange.probability?.modifiers.some(modifier=>modifier.source==='numbers'))).toBe(false)
+    for (const participant of sequence.engagement.participants) {
+      const bursts = merged.filter(exchange => exchange.attackerId === participant.id)
+      expect(bursts.length).toBeGreaterThan(0)
+      for (let i = 1; i < bursts.length; i++) expect(bursts[i].time - bursts[i-1].time).toBeCloseTo(.7)
+      if (participant.joinedAt > sequence.start) expect(bursts[0].time - participant.joinedAt).toBeGreaterThanOrEqual(.7 - 1e-9)
+    }
     const numericalExchange=merged.find(exchange=>exchange.numericalAssessment?.classification==='overwhelming')!
     expect(fighterEngagementPresentationAt(sequence,numericalExchange.time+.01)).toMatchObject({friendlyCount:2,hostileCount:1,label:'2V1 DOGFIGHT',numericalCue:'FRIENDLY ADVANTAGE'})
   })
@@ -255,7 +267,19 @@ describe('shared multi-formation fighter engagements',()=>{
   })
 
   it('admits the second fighter only after it reaches the active engagement',()=>{
-    const result=resolveRound(createTwoVsOneScenario())
+    const state = createTwoVsOneScenario()
+    state.squadrons = state.squadrons.map(formation => {
+      if (formation.id !== 'falcon') return formation
+      const [start, ...rest] = formation.route
+      const [next] = rest
+      const dx = next[0] - start[0], dz = next[1] - start[1]
+      const length = Math.hypot(dx, dz)
+      // Give the wingman a short detour so it arrives after the opening contact.
+      const detour: [number, number] = [start[0] - .5 * dz / length, start[1] + .5 * dx / length]
+      const route = [start, detour, ...rest]
+      return { ...formation, route, routeIngress: route }
+    })
+    const result=resolveRound(state)
     const sequence=result.combatSequences.find(item=>item.kind==='dogfight')
     if(!sequence||sequence.kind!=='dogfight')throw new Error('Expected shared dogfight.')
     const lateArrival=sequence.engagement.participants.find(participant=>participant.id==='falcon')!

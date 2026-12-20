@@ -1,0 +1,95 @@
+:root {
+  --ink: #091720;
+  --surface: #11232e;
+  --glass: #091820f5;
+  --edge: #49616f;
+  --rule: #314754;
+  --text: #f4f7fa;
+  --muted: #b4c6d0;
+  --signal: #ffbd58;
+  --selected: #382e1f;
+  --readout: #63e5e7;
+  --glass-shadow: 0 8px 26px #02080e47, 0 2px 5px #02080e36;
+  --ui: Inter, system-ui, sans-serif;
+  --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --safe-bottom: max(10px, env(safe-area-inset-bottom));
+  color-scheme: dark;
+}
+.rank-stripes {
+  display: inline-block;
+  width: .44em;
+  height: .47em;
+  transform: skew(-19deg);
+  background: linear-gradient(90deg, var(--signal) 23%, transparent 23% 38.5%, var(--signal) 38.5% 61.5%, transparent 61.5% 77%, var(--signal) 77%);
+}
+.confirm-action {
+  width: min(420px, calc(100% - 28px));
+  margin: auto;
+  padding: 24px;
+  background: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: var(--glass-shadow);
+  color: var(--text);
+  pointer-events: auto;
+}
+.confirm-action::backdrop, .phase-help-dialog::backdrop { background: #030b12b8; backdrop-filter: blur(5px); }
+.confirm-action h2 { margin: 0; font: 700 22px/1.25 var(--ui); letter-spacing: -.03em; }
+.confirm-action p { margin: 10px 0 22px; color: var(--muted); font: 400 15px/1.5 var(--ui); }
+.confirm-action footer { display: flex; gap: 10px; justify-content: flex-end; }
+.confirm-action footer button {
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  padding: 10px 14px;
+  min-height: 44px;
+  color: var(--text);
+  background: var(--surface);
+  font: 650 14px/1.25 var(--ui);
+  cursor: pointer;
+}
+.confirm-action footer button:last-child { color: var(--ink); background: var(--signal); border-color: var(--signal); }
+:where(.app-shell, .campaign-menu) :is(button, summary, select, input):focus-visible {
+  outline: 2px solid var(--readout);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(.app-shell, .campaign-menu) :is(button, summary, label) {
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease, filter .16s ease;
+  }
+  @keyframes surface-in {
+    from { opacity: 0; translate: 0 5px; }
+  }
+  .campaign-menu > section, dialog[open], .battlefield-workspace > .phase-panel,
+  .map-tools > details[open] > div, .airfield-aircraft-fan { animation: surface-in .2s ease-out; }
+}
+@media (hover: hover) {
+  :where(.app-shell, .campaign-menu) :is(button:enabled, summary):hover { filter: brightness(1.13); }
+}
+
+.game-frame .end-state {
+  inset: 0;
+  z-index: 17;
+  padding: 64px 20px 18px;
+  background: linear-gradient(#071421be, #06121efa), url('./assets/dead-reckoning-coast.webp') center / cover;
+  overflow-y: auto;
+}
+.end-state .end-icon { width: 62px; height: 62px; border-radius: 16px; border-color: var(--edge); background: var(--surface); }
+.end-state .end-icon svg { color: var(--readout); width: 32px; }
+.end-state.loss .end-icon svg { color: #ff9780; }
+.end-state.draw .end-icon svg { color: var(--signal); }
+.game-frame .end-state small { color: var(--muted); font: 650 13px var(--ui); }
+.game-frame .end-state h1 { font: 800 clamp(46px, 8vw, 104px)/1 var(--display); letter-spacing: -.025em; }
+.game-frame .end-state p { margin: 10px 0; font-size: 16px; color: var(--text); max-width: 460px; }
+.game-frame .end-state button {
+  color: var(--ink);
+  background: var(--signal);
+  border: 0;
+  border-radius: 9px;
+  font: 700 16px var(--ui);
+  letter-spacing: normal;
+  cursor: pointer;
+}
+@media (max-height: 500px) {
+  .end-state .end-icon { display: none; }
+  .game-frame .end-state button { margin-top: 8px; }
+}
