@@ -5,11 +5,12 @@ import { confirmCampaignSetup, SETUP_REQUIRED_ASSET_IDS } from './campaignSetup'
 import { executeEconomyCommand, openAdaptPhaseImmediately } from './economy'
 import { applyRound, resolveRound } from './engine'
 import { distanceBetween, validateRecoveryPackage } from './forwardBasing'
+import { maxEscortRoute } from './escortRoute'
 import { flightRangeFor } from './flightRules'
 import { axialToPoint } from './hex'
 import { mapStrikeOrder, resetMapOrder } from './mapPlanning'
 import { RECON_GROUND_OBSERVATION_RANGE } from './siteObservation'
-import { createTutorial, forwardSiteHint, TRAINING_SEARCH, tutorialDebrief, tutorialOrderReady, tutorialStrikeRound } from './tutorial'
+import { createTutorial, trainingOrder, trainingOrderPlotted, forwardSiteHint, TRAINING_SEARCH, tutorialDebrief, tutorialOrderReady, tutorialStrikeRound } from './tutorial'
 import type { MatchState, Point, Squadron } from './types'
 
 function deploy() {
@@ -107,4 +108,31 @@ describe('two-round training mission', () => {
     const order = mapStrikeOrder(next, fighter, confirmedStrikeTarget(next)!.id)!
     expect(fly(next, order).enemyBaseHealth).toBe(60)
   })
+})
+
+it('guides a real scout and escort through recovery and unlocks the second mission', () => {
+  const state = deploy()
+  const raven = scout(state, TRAINING_SEARCH.position)
+  const fighter = state.squadrons.find(s => s.id === 'viper')!
+  const home = raven.route[0]
+  const route = maxEscortRoute(home, [...raven.route, home], home, flightRangeFor(fighter))
+  const escort = { ...resetMapOrder(fighter, home), mission: 'defensive-cap' as const, protectedTargetId: raven.id, route, routeIngress: route }
+  const plan = { ...state, squadrons: state.squadrons.map(s => s.id === raven.id || s.id === fighter.id
+    ? { ...(s.id === raven.id ? raven : escort), sortieOrdered: true, plannedRecoveryFieldId: 'p-base' }
+    : { ...s, sortieOrdered: false }) }
+  const confirmed = new Set<string>()
+  expect(trainingOrder(plan, confirmed)).toBe('scout')
+  expect(trainingOrderPlotted(plan, raven, 'scout')).toBe(true)
+  confirmed.add(raven.id)
+  expect(trainingOrder(plan, confirmed)).toBe('escort')
+  expect(trainingOrderPlotted(plan, fighter, 'escort')).toBe(false)
+  expect(trainingOrderPlotted(plan, escort, 'escort')).toBe(true)
+  confirmed.add(escort.id)
+  expect(trainingOrder(plan, confirmed)).toBeUndefined()
+  expect(validateRecoveryPackage(plan, flightRangeFor, confirmed).valid).toBe(true)
+  const report = applyRound(plan, resolveRound(plan))
+  expect(tutorialDebrief(report)).toBe('resupply')
+  const store = openAdaptPhaseImmediately(report)
+  expect(forwardSiteHint(store)).toBeDefined()
+  expect(trainingOrder(tutorialStrikeRound(store), new Set())).toBe('strike')
 })

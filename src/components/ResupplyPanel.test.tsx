@@ -136,3 +136,17 @@ describe('Resupply',()=>{
   })
 
 })
+
+it('guides practice purchases from Ground to the forward base and prevents skipping construction', () => {
+  const match = { ...state(), logistics: 100 }
+  const panel = (purchaseCategory: PurchaseCategory, mode: 'closed' | 'catalog') => renderToStaticMarkup(
+    <ResupplyPanel tutorial match={match} selectedTarget={{kind:'campaign',id:'campaign'}} purchaseCategory={purchaseCategory}
+      onPurchaseCategoryChange={noop} onCloseTarget={noop} onPurchase={noop} onNextRound={noop} procurementMode={mode}
+      onProcurementMode={noop} onProcurementAction={noop} hasPlacementPreview={false} onConfirmPlacement={noop} onCancelPlacement={noop}/>)
+  expect(panel('Aircraft','closed')).toMatch(/class="adapt-next"[^>]*disabled=""/)
+  expect(panel('Aircraft','catalog')).toContain('Choose Ground')
+  const ground = panel('Ground','catalog')
+  expect(ground).toContain('Choose Forward base')
+  expect(ground.match(/class="store-offer" data-next="true"/g)).toHaveLength(1)
+  expect(ground).not.toContain('class="store-action"')
+})

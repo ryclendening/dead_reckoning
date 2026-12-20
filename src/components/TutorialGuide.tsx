@@ -5,7 +5,7 @@ import { LOGISTICS_COSTS, LOGISTICS_EFFECTS, formatCash } from '../game/economyR
 import { effectiveDefenseProfile } from '../game/equipmentRules'
 import { RECON_GROUND_OBSERVATION_RANGE } from '../game/siteObservation'
 import { FIGHTER_STRIKE_DAMAGE } from '../game/strikeRules'
-import { forwardSiteHint, targetsBase, TRAINING_SEARCH, tutorialDebrief, visitsSearchArea } from '../game/tutorial'
+import { type TrainingOrder, forwardSiteHint, targetsBase, TRAINING_SEARCH, tutorialDebrief, visitsSearchArea } from '../game/tutorial'
 import type { ConstructibleAssetKind, MatchState, Point, Squadron } from '../game/types'
 import './TutorialGuide.css'
 
@@ -13,6 +13,8 @@ interface GuideState {
   match: MatchState
   placementId: string
   editing?: Squadron
+  order?: TrainingOrder
+  rosterOpen?: boolean
   returning: boolean
   ready: boolean
   building?: ConstructibleAssetKind
@@ -58,7 +60,7 @@ function deployment({ match, placementId }: GuideState): Lesson {
   }
 }
 
-function planning({ match, editing, returning, ready }: GuideState): Lesson {
+function planning({ match, editing, returning, ready, order, rosterOpen }: GuideState): Lesson {
   const base = confirmedStrikeTarget(match)
   const home = match.playerAssets.find(site => site.kind === 'base')!
   const fob = match.playerAssets.find(site => site.kind === 'fob')
@@ -70,70 +72,56 @@ function planning({ match, editing, returning, ready }: GuideState): Lesson {
   }
   if (!editing) {
     if (ready) return {
-      title: 'Check your orders',
-      text: base
-        ? 'Commit round locks your orders. In a campaign, weigh a second strike against keeping a fighter near home. Flights without orders stay grounded.'
-        : 'Use a fighter to keep enemy scouts away from home or escort RAVEN. You can also choose Commit round now. Only confirmed flights launch. Orders then lock.',
+      title: 'Commit round',
+      text: base ? 'Launch VIPER. The strike damages the runway only if VIPER reaches the release point.'
+        : 'Launch RAVEN and VIPER together. The third flight stays grounded. You cannot change orders after launch.',
+    }
+    const name = base || order === 'escort' ? 'VIPER 1' : 'RAVEN 3'
+    if (!rosterOpen) return {
+      title: 'Open the aircraft list',
+      text: `Tap the aircraft count over your home runway to see its flights. You’ll need ${name}.`,
       focus: locateHome,
     }
-    return base ? {
-      title: 'Plan a ground strike',
-      text: 'Tap the aircraft count above your runway and choose VIPER 1. A fighter can target a confirmed base from six map units away. Stay outside enemy fire when possible.',
-      focus: locateHome,
-    } : {
-      title: 'Send out a scout',
-      text: 'Tap the aircraft count above your runway and choose RAVEN 3. Both sides need a flight to bring back coordinates before they can attack a site in a later round.',
-      focus: locateHome,
+    return {
+      title: `Select ${name}`,
+      text: base ? 'Use the side list to choose your strike fighter. A fighter can fire from six map units away.'
+        : order === 'escort' ? 'RAVEN’s check mark means its order is saved. Switch to VIPER in the side list without moving the map.'
+        : 'Choose the scout in the side list. It must spot the enemy runway and land before fighters can target it next round.',
     }
-  }
-  if (editing.mission === 'transit') return {
-    title: 'Transfer a formation',
-    text: ready ? 'Transit ends at the runway you tapped. The formation will be based there after landing. Choose Done to confirm.'
-      : 'Tapping a friendly runway on the way out sets Transit. Choose Reset to clear it. For a mission that lands elsewhere, plot the mission first and select the runway on Return.',
   }
   if (!base && editing.role === 'recon') {
     if (visitsSearchArea(editing)) return {
       title: 'Bring the report home',
-      text: 'Fuel left accounts for the return trip. Passive turns back on spotting a fighter or a SAM or AAA launch. Aggressive keeps searching. Edit the way back with Return or choose Done.',
+      text: 'Tap Done to save the search. Fuel left already covers the trip home. Passive turns back when threatened. Aggressive keeps searching.',
     }
     return {
       title: 'Plot a recon route',
       text: editing.routeIngress.length > 1
-        ? 'Your route needs a waypoint in the gold ring. Tap a numbered point, choose Find zone, then tap inside the ring to move it. Reset clears the order.'
+        ? 'Choose Find zone, then tap inside the gold ring to replace the waypoint.'
         : `Choose Find zone, then tap inside the gold ring to add a waypoint. RAVEN spots sites within ${RECON_GROUND_OBSERVATION_RANGE} map units. In a campaign, search one unexplored area at a time.`,
       focus: { label: 'Find zone', point: TRAINING_SEARCH.position },
     }
   }
-  if (base && editing.role !== 'recon' && (!ready || targetsBase(editing, base.id) || editing.role === 'bomber')) {
+  if (base) {
     if (!targetsBase(editing, base.id)) return {
       title: 'Select the enemy airfield',
-      text: 'Use Find target and tap the confirmed enemy runway. You can plot approach points first to avoid defenses. If fuel runs short, reset and try a direct approach.',
+      text: 'Choose Find target, then tap the runway inside the gold ring. Striking radar first can weaken enemy defenses in a campaign.',
       focus: { label: 'Find target', point: base.position },
     }
     return {
       title: 'Check the release point',
-      focus: editing.role === 'fighter' ? { label: 'Find S', point: editing.routeIngress.at(-1)! } : undefined,
-      text: editing.role === 'bomber'
-        ? 'Each bomb drops within two units of its target. Tap up to three different confirmed sites in flight order. Choose Done to confirm.'
-        : `Drag S inside the circle to adjust where the fighter fires. It must reach S to launch.${fob ? ' To land forward, choose Return and tap the new runway.' : ''} Choose Done to confirm.`,
+      focus: { label: 'Find S', point: editing.routeIngress.at(-1)! },
+      text: `Tap Done to accept the strike. Drag S inside the circle to change where VIPER fires.${fob ? ' To land forward, choose Return and tap the new runway before Done.' : ''}`,
     }
   }
-  if (editing.role === 'fighter') {
-    if (editing.protectedTargetId || editing.protectRadius !== undefined) return {
-      title: 'Confirm protection',
-      text: 'Protect keeps the fighter near its assigned area or flight. An escort can run out of patrol fuel before the flight turns back. Choose Done to confirm.',
-    }
-    return {
-      title: 'Give the fighter a job',
-      text: editing.routeIngress.length > 1
-        ? 'Forward Patrol chases visible contacts. For Protect, click the last waypoint and then the ring edge, or drag from the point on touch. Choose Done.'
-        : base ? 'Tap near home to guard against enemy scouts, choose Escort to cover the strike flight, or tap the enemy base for a second strike.'
-        : ready ? 'Tap open ground near home for a patrol, or choose RAVEN 3 under Escort to cover the scout. Escorts need a confirmed flight first.'
-          : 'Tap near home to patrol, then choose Done. Select RAVEN 3 from the aircraft count to plot the required search.',
-      focus: locateHome,
-    }
+  if (editing.protectedTargetId) return {
+    title: 'Confirm the escort',
+    text: 'Tap Done. VIPER will follow RAVEN until it needs to return for fuel. In a campaign, keep another fighter on patrol near home.',
   }
-  return { title: 'Choose a strike aircraft', text: 'Choose Done, then tap the aircraft count and select a fighter. Recon can scout and map terrain, but carries no strike weapons.', focus: locateHome }
+  return {
+    title: 'Escort the scout',
+    text: 'Open Escort below and choose RAVEN 3. An escort protects a flight that already has a confirmed route.',
+  }
 }
 
 function lesson(state: GuideState): Lesson {
@@ -159,12 +147,12 @@ function lesson(state: GuideState): Lesson {
       }
       if (match.playerAssets.some(site => site.kind === 'fob')) return {
         title: 'Your forward base is ready',
-        text: 'The runway holds two formations. Tap it on Outbound for Transit or on Return to land after a mission. You can build defenses nearby now. Choose Plan round 2.',
+        text: 'The runway holds two formations. Tap it on Outbound for Transit or on Return to land after a mission. Choose Plan round 2. In a campaign, you can build defenses nearby.',
       }
       return {
         title: 'Invest in the next round',
         text: match.logistics >= LOGISTICS_COSTS.fobConstruction
-          ? `Try building a forward base (FOB) to shorten future flights. Open Buy, choose Ground, select Forward base and press Place · ${formatCash(LOGISTICS_COSTS.fobConstruction)}. Or save your cash and plan round 2.`
+          ? `Tap Buy. Choose Ground, then Forward base. Spend ${formatCash(LOGISTICS_COSTS.fobConstruction)} to give your flights a closer landing site.`
           : 'You’ve spent your construction budget. Choose Plan round 2. Your fighters can reach the target from home.',
       }
     }

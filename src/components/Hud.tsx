@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { FormationChip } from './FormationChip'
+import { useEffect, useRef, useState } from 'react'
 import { ConfirmAction } from './ConfirmAction'
 import { PhaseHelp } from './PhaseHelp'
 import { ClipboardList, Menu, X, Plane, PlaneLanding, PlaneTakeoff, Fuel, AlertTriangle, Bomb as BombIcon, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, Eye, List, LocateFixed, RotateCcw, Trash2, Undo2 } from 'lucide-react'
@@ -71,13 +72,23 @@ export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot,
 
 export type PlanningStep = 'idle' | 'route'
 
-export function PlanningChitRail({squadrons,bases,activeBaseId,selectedId,reviewedIds,onSelect}:{squadrons:Squadron[];bases:Asset[];activeBaseId:string;selectedId:string;reviewedIds:Set<string>;onSelect:(id:string)=>void}){
+export function PlanningChitRail({squadrons,bases,activeBaseId,selectedId,reviewedIds,onSelect,onClose,requiredId}:{
+  squadrons:Squadron[]; bases:Asset[]; activeBaseId:string; selectedId?:string; reviewedIds:Set<string>
+  onSelect:(id:string)=>void; onClose:()=>void; requiredId?:string
+}){
+  const roster=useRef<HTMLDivElement>(null)
+  useEffect(()=>{
+    if(requiredId)roster.current?.querySelector('button:enabled')?.scrollIntoView({block:'nearest'})
+  },[requiredId])
   const group=formationBaseGroups(squadrons,bases).find(item=>item.base.id===activeBaseId)
   if(!group)return null
-  const squadronById=new globalThis.Map(squadrons.map(item=>[item.id,item]))
-  return <aside className="planning-chits" aria-label={`${airfieldLabel(group.base)} planning queue`}>
-    <header><LocateFixed/><span>{airfieldLabel(group.base)}</span></header>
-    <div>{group.formationIds.map(id=>{const item=squadronById.get(id);if(!item)return null;const force=formationStatus(item);const RoleIcon=ROLE_ICONS[item.role];const planned=reviewedIds.has(id);return <button key={id} className={`${id===selectedId?'active':''} ${planned?'planned':''} ${force.destroyed?'destroyed':''}`} disabled={force.destroyed} onClick={()=>onSelect(id)} aria-label={`${item.callsign}, ${planned?'planned':'pending'}`}><RoleIcon/><b>{item.callsign}</b><small>{force.aircraft}/{force.maxAircraft}</small><i>{planned?<CheckCircle2/>:<span/>}</i></button>})}</div>
+  const flights=squadrons.filter(item=>item.aircraft>0&&group.formationIds.includes(item.id))
+  return <aside className="planning-roster" aria-label={`${airfieldLabel(group.base)} planning queue`}>
+    <button type="button" aria-label="Close aircraft list" onClick={onClose}>{airfieldLabel(group.base)}<X/></button>
+    <div ref={roster}>{flights.length ? flights.map(item=><FormationChip key={item.id} flight={item} showCount
+      selected={item.id===selectedId} cue={reviewedIds.has(item.id)?'planned':undefined}
+      disabled={item.status==='trapped'||(requiredId!==undefined&&requiredId!==item.id)}
+      onSelect={()=>onSelect(item.id)}/>) : <small>No aircraft</small>}</div>
   </aside>
 }
 
@@ -101,6 +112,8 @@ interface CommandShelfProps {
   groundTargets?: Asset[]
   allowEmptyCommit?: boolean
   onlineLock?: boolean
+  trainingOrder?: import('../game/tutorial').TrainingOrder
+  doneDisabled?: boolean
   commitDisabled?: boolean
   cpuPlanning?: boolean
 }
@@ -108,7 +121,7 @@ interface CommandShelfProps {
 export function CommandShelf({
   squadrons,squadron,routeNotice,routeBudget,editingReturn=false,onRouteLegChange,
   onProtectFlight,onReconPosture,onClear,onUndoWaypoint,onCommit,onClose,step,reviewedIds,
-  reviewedCount,totalCount,groundTargets=[],allowEmptyCommit=false,onlineLock=false,cpuPlanning=false,commitDisabled=false,
+  reviewedCount,totalCount,groundTargets=[],allowEmptyCommit=false,onlineLock=false,cpuPlanning=false,commitDisabled=false,trainingOrder,doneDisabled,
 }:CommandShelfProps){
   const groundOnly = useRef<HTMLDialogElement>(null)
   const editing=step==='route'
@@ -117,7 +130,7 @@ export function CommandShelf({
   const hasRoute=squadron.route.length>=2
   const strikeTarget=groundTargets.find(asset=>asset.id===squadron.strikeTargetId)
   const eligibleEscorts=squadrons.filter(item=>item.id!==squadron.id&&reviewedIds.has(item.id)&&item.aircraft>0)
-  const routeStatus=editingReturn?'Return'
+  const routeStatus=trainingOrder==='escort'&&!squadron.protectedTargetId?'Select Escort':trainingOrder==='strike'&&!strikeTarget?'Tap enemy runway':editingReturn?'Return'
     :isBomber?`Bomb · ${squadron.bombingTargets?.length??0} / 3`
     :strikeTarget?`Strike · ${strikeTarget.name??strikeTarget.kind.toUpperCase()}`
     :squadron.protectRadius!==undefined?`Protect · ${squadron.protectRadius.toFixed(1)} units`
@@ -154,7 +167,7 @@ export function CommandShelf({
           {editingReturn?<PlaneTakeoff/>:<PlaneLanding/>}
           <span>{editingReturn?'Outbound':'Return'}</span>
         </button>:null}
-        {isFighter&&!editingReturn?<select className="planning-escort" aria-label="Escort flight" value={squadron.protectedTargetId??''} onChange={event=>onProtectFlight?.(event.target.value)}>
+        {isFighter&&!editingReturn&&trainingOrder!=='strike'?<select className="planning-escort" aria-label="Escort flight" value={squadron.protectedTargetId??''} onChange={event=>onProtectFlight?.(event.target.value)}>
           <option value="" disabled>Escort</option>
           {eligibleEscorts.map(flight=><option key={flight.id} value={flight.id}>{flight.callsign}</option>)}
           {!eligibleEscorts.length?<option disabled>Confirm another flight first</option>:null}
@@ -163,7 +176,7 @@ export function CommandShelf({
           <button type="button" aria-pressed={squadron.reconPosture!=='conservative'} onClick={()=>onReconPosture?.('aggressive')}>Aggressive</button>
           <button type="button" aria-pressed={squadron.reconPosture==='conservative'} onClick={()=>onReconPosture?.('conservative')}>Passive</button>
         </div>:null}
-        <button type="button" className="phase-primary planning-done" onClick={onClose}><Check/>Done</button>
+        <button type="button" className="phase-primary planning-done" disabled={doneDisabled} onClick={onClose}><Check/>Done</button>
       </>:commitButton}
     </div>
     {confirmGroundOnly && !editing && <ConfirmAction dialog={groundOnly} title="Keep all aircraft grounded?"

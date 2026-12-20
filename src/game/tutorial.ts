@@ -56,3 +56,19 @@ export function tutorialDebrief(match: MatchState) {
   if (match.lastResult?.enemyBaseDamage) return 'finish'
   return match.round === 1 && confirmedStrikeTarget(match) ? 'resupply' : 'retry'
 }
+
+export type TrainingOrder = 'scout' | 'escort' | 'strike'
+
+export function trainingOrder(match: MatchState, confirmed: ReadonlySet<string>): TrainingOrder | undefined {
+  if (confirmedStrikeTarget(match)) return tutorialOrderReady(match, confirmed) ? undefined : 'strike'
+  if (!tutorialOrderReady(match, confirmed)) return 'scout'
+  const escort = match.squadrons.find(flight => flight.id === 'viper')
+  if (!confirmed.has('viper') || escort?.protectedTargetId !== 'raven') return 'escort'
+}
+
+export function trainingOrderPlotted(match: MatchState, flight: Squadron, order: TrainingOrder) {
+  if (order === 'scout') return visitsSearchArea(flight)
+  if (order === 'escort') return flight.protectedTargetId === 'raven'
+  const base = confirmedStrikeTarget(match)
+  return Boolean(base && targetsBase(flight, base.id))
+}

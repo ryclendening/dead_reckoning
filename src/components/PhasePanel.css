@@ -863,3 +863,46 @@
   .resupply-panel .adapt-build-heading { flex: 1; }
   .resupply-panel .adapt-placement-drawer .campaign-placement-confirm { margin-top: 4px; }
 }
+
+/* Keep the launch field's roster anchored to the map while plotting away from home. */
+.planning-roster {
+  position: absolute;
+  inset: 64px auto auto max(8px, env(safe-area-inset-left));
+  z-index: 10;
+  width: 120px;
+  max-height: calc(100% - 72px);
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  box-shadow: 0 4px 14px #0005;
+}
+.planning-roster > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 5px 8px;
+  min-height: 36px;
+  font: 700 13px var(--display);
+  background: transparent;
+  color: var(--readout);
+  border: 0;
+  cursor: pointer;
+}
+.planning-roster > button svg { flex: none; width: 16px; }
+.planning-roster > div { display: grid; gap: 4px; padding: 4px; overflow-y: auto; overscroll-behavior: contain; }
+.planning-roster .formation-chip { min-height: 48px; position: relative; justify-content: start; padding: 5px; }
+.planning-roster .formation-chip small { margin-left: auto; }
+.planning-roster .formation-cue { position: absolute; top: 2px; right: 2px; }
+@media (max-width: 640px), (max-height: 540px) {
+  .planning-roster { width: 92px; }
+  .planning-roster .formation-chip { min-height: 44px; font-size: 12px; padding: 2px; gap: 2px; }
+  .planning-roster > button { font-size: 11px; padding: 4px; }
+}
+@media (max-height: 540px) {
+  .planning-roster { top: 4px; max-height: calc(100% - 8px); }
+  .map-wrap:has(.planning-roster) .map-control-stack { left: 106px; }
+}

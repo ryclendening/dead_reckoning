@@ -85,7 +85,8 @@ function storeOffers(category: PurchaseCategory, quotes: EconomyActionQuote[]): 
   })
 }
 
-export function PurchaseCatalog({ category, quotes, match, busy, initialUpgradeTarget, onCategoryChange, onChoose, onClose }: {
+export function PurchaseCatalog({ guided, category, quotes, match, busy, initialUpgradeTarget, onCategoryChange, onChoose, onClose }: {
+  guided?: boolean
   category: PurchaseCategory
   quotes: EconomyActionQuote[]
   match: MatchState
@@ -109,7 +110,7 @@ export function PurchaseCatalog({ category, quotes, match, busy, initialUpgradeT
   const selectedUpgradeId = upgradeChoice?.targetId === owner?.target.id ? upgradeChoice?.offerId : undefined
   const selectedId = showUpgrades ? selectedUpgradeId : selectedIds[category]
   const installed = offers.find(offer => offer.installed)
-  const selected = installed ?? offers.find(offer => offer.id === selectedId) ?? (showUpgrades ? undefined : offers[0])
+  const selected = guided && !selectedId ? undefined : installed ?? offers.find(offer => offer.id === selectedId) ?? (showUpgrades ? undefined : offers[0])
   const purchases = match.economy.statement.filter(entry => entry.round === match.round && entry.direction === 'spend')
   const spent = purchases.reduce((sum, entry) => sum + entry.amount, 0)
   const quote = selected?.quote
@@ -124,12 +125,12 @@ export function PurchaseCatalog({ category, quotes, match, busy, initialUpgradeT
 
   return <dialog ref={dialog} className="resupply-store" aria-labelledby={title} onCancel={event => { event.preventDefault(); onClose() }}>
     <header className="store-heading">
-      <h2 id={title}>Resupply</h2>
+      <h2 id={title}>{guided ? category !== 'Ground' ? 'Choose Ground' : selected ? 'Choose Place' : 'Choose Forward base' : 'Resupply'}</h2>
       <strong aria-label="Cash balance" aria-live="polite">{formatCash(match.logistics)}</strong>
       <button type="button" aria-label="Close store" onClick={onClose}><X/></button>
     </header>
     <div className="store-tabs" role="group" aria-label="Purchase type">
-      {categories.map(item => <button type="button" key={item} aria-pressed={!receiptOpen && category === item} onClick={() => {
+      {categories.map(item => <button type="button" key={item} disabled={guided && item !== 'Ground'} data-next={guided && item === 'Ground' && category !== item || undefined} aria-pressed={!receiptOpen && category === item} onClick={() => {
         setReceiptOpen(false)
         onCategoryChange(item)
       }}>{item}</button>)}
@@ -168,7 +169,8 @@ export function PurchaseCatalog({ category, quotes, match, busy, initialUpgradeT
           <div className="store-offers" role="group" aria-label={category}>
             {offers.map(offer => <button key={offer.id} type="button" className="store-offer"
               data-status={offer.installed ? 'installed' : offer.reason ? (showUpgrades && offer.quote ? 'unavailable' : 'locked') : undefined}
-              disabled={showUpgrades && (busy || (!offer.quote && !offer.installed))}
+              data-next={guided && offer.id === 'build-fob' && !selected || undefined}
+              disabled={guided ? offer.id !== 'build-fob' : showUpgrades && (busy || (!offer.quote && !offer.installed))}
               aria-pressed={offer.id === selected?.id} onClick={() => {
                 if (showUpgrades && owner) setUpgradeChoice({ targetId: owner.target.id, offerId: offer.id })
                 else if (!showUpgrades) setSelectedIds(ids => ({ ...ids, [category]: offer.id }))
@@ -200,7 +202,7 @@ export function PurchaseCatalog({ category, quotes, match, busy, initialUpgradeT
           </>}
         </div> : selected && !receiptOpen ? <div className="store-selection">
           <h3>{selected.label}</h3>
-          {quote ? <button type="button" className="store-action" disabled={busy || !quote.eligible} onClick={() => onChoose(quote)}>
+          {quote ? <button type="button" className="store-action" data-next={guided || undefined} disabled={busy || !quote.eligible} onClick={() => onChoose(quote)}>
             {action} · {formatCash(quote.cost)}
           </button> : null}
           <p>{selected.detail}{selected.purpose && <span className="store-purpose">{selected.purpose}</span>}</p>

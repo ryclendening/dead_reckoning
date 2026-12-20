@@ -42,3 +42,24 @@
   .tutorial-guide > svg { display: none; }
   .tutorial-guide button { flex-direction: column; padding: 5px 8px; gap: 3px; font-size: 12px; }
 }
+
+/* Use an inset ring so the cue stays visible inside scrolling panels. */
+.game-frame[data-training] :is(
+  .deployment-strip .phase-primary, .debrief-summary .phase-primary,
+  .planning-strip .shelf-primary, .campaign-placement-confirm .phase-primary,
+  .resupply-controls button, [data-next="true"]
+):enabled,
+.game-frame[data-training="base"] .airfield-aircraft-count[data-home="true"],
+.game-frame[data-training="flight"] .planning-roster .formation-chip:enabled,
+.game-frame[data-training="escort"] .planning-escort,
+.game-frame[data-training="done"] .planning-done:enabled,
+.game-frame:is([data-training="scout"],[data-training="strike"]) .tutorial-guide button,
+.game-frame.phase-adapt[data-training] .tutorial-guide button {
+  outline: 3px solid #ffbd58;
+  outline-offset: -3px;
+  box-shadow: 0 0 0 2px #241907, 0 0 12px #ffbd5855;
+}
+.game-frame[data-training] :is(.site-chip, .planning-roster .formation-chip, .store-offer, .store-tabs button, .phase-panel-footer button):disabled {
+  opacity: .4;
+  cursor: default;
+}

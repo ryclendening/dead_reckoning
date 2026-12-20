@@ -19,7 +19,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
   plan: {
     title: 'Planning',
     tips: [
-      ['Choose a formation', 'Tap the aircraft count above a runway, then choose a formation from the fan. Use Airfield to find a runway. Select Done to confirm a route. Flights without orders stay grounded. Tap the runway itself to set a destination while editing.'],
+      ['Choose a formation', 'Tap a runway or its aircraft count to open the side list. Choose a flight, plot its route, then select the next flight to confirm and switch. Done confirms the last route. Use Airfield to find a runway. Flights without orders stay grounded. Tap the runway itself to set a destination while editing.'],
       ['Fighter orders', 'Plot a patrol on the map. For Protect, click the last waypoint, then click the ring edge. On a touch screen, drag from the last waypoint and release at the edge. Use the P marker to resize an existing ring. Drag open map space to pan. Select a friendly airfield for Transit or use Escort for a flight with a confirmed order.'],
       ['Hunting and patrol time', 'The solid Protect ring marks the area to hold. Forward Patrol follows the arrows and can chase visible contacts beyond the shaded radar band. Radar-only tracks must be inside the band. Fighters repeat the patrol until they need the remaining fuel to land. Escorts also leave when the flight they’re protecting turns back.'],
       ['Inspect a site', 'Tap a site to see HP and status. A recovered Survey Pod flight reveals the site’s range ring, dated to the round it was surveyed.'],

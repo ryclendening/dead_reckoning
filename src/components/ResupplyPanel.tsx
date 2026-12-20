@@ -10,6 +10,7 @@ export type ProcurementMode = 'closed' | 'catalog' | 'placing'
 const campaignTarget = { kind: 'campaign', id: 'campaign' } as const
 
 interface ResupplyPanelProps {
+  tutorial?: boolean
   match: MatchState
   selectedTarget: EconomyTarget
   onCloseTarget: () => void
@@ -30,11 +31,13 @@ interface ResupplyPanelProps {
 }
 
 export function ResupplyPanel({
-  match, selectedTarget, onCloseTarget, onPurchase, onNextRound, procurementMode, purchaseCategory, onPurchaseCategoryChange,
+  tutorial, match, selectedTarget, onCloseTarget, onPurchase, onNextRound, procurementMode, purchaseCategory, onPurchaseCategoryChange,
   procurementActionId, onProcurementMode, onProcurementAction, hasPlacementPreview, onConfirmPlacement,
   onCancelPlacement, busy = false, cpuAdapting = false, nextRoundDisabled = false,
 }: ResupplyPanelProps) {
   const catalog = economyQuotesFor(match, campaignTarget)
+  const built = match.playerAssets.some(asset => asset.kind === 'fob')
+  const guideBuild = tutorial && !built && catalog.some(quote => quote.id === 'build-fob' && quote.eligible)
   const placement = catalog.find(quote => quote.id === procurementActionId && quote.effect.kind === 'asset-construction')
   const formation = selectedTarget.kind === 'squadron' ? match.squadrons.find(item => item.id === selectedTarget.id) : undefined
   const force = formation ? formationStatus(formation) : undefined
@@ -52,7 +55,7 @@ export function ResupplyPanel({
   return <section className={`phase-panel resupply-panel${procurementMode !== 'placing' ? ' resupply-bar' : ''}`} aria-label="Resupply">
     <div className="resupply-content">
       {procurementMode === 'catalog' ? <PurchaseCatalog
-        category={purchaseCategory} quotes={catalog} match={match} busy={busy} initialUpgradeTarget={selectedTarget} onCategoryChange={onPurchaseCategoryChange}
+        guided={guideBuild} category={purchaseCategory} quotes={catalog} match={match} busy={busy} initialUpgradeTarget={selectedTarget} onCategoryChange={onPurchaseCategoryChange}
         onChoose={choosePurchase} onClose={() => onProcurementMode('closed')}
       /> : null}
 
@@ -82,8 +85,8 @@ export function ResupplyPanel({
     </div> : null}
     {procurementMode !== 'placing' && <div className="resupply-controls phase-panel-footer">
       <span className="adapt-balance" aria-label="Cash balance"><Wallet aria-hidden="true"/><b>{formatCash(match.logistics)}</b></span>
-      <button type="button" aria-expanded={procurementMode === 'catalog'} onClick={() => onProcurementMode(procurementMode === 'catalog' ? 'closed' : 'catalog')}><ShoppingCart aria-hidden="true"/>Buy</button>
-      <button type="button" className="adapt-next" aria-live="polite" disabled={busy || nextRoundDisabled} onClick={onNextRound}>{cpuAdapting ? 'CPU adapting…' : `Plan round ${match.round + 1}`} <ChevronRight/></button>
+      <button type="button" disabled={tutorial && built} aria-expanded={procurementMode === 'catalog'} onClick={() => onProcurementMode(procurementMode === 'catalog' ? 'closed' : 'catalog')}><ShoppingCart aria-hidden="true"/>Buy</button>
+      <button type="button" className="adapt-next" aria-live="polite" disabled={busy || nextRoundDisabled || guideBuild} onClick={onNextRound}>{cpuAdapting ? 'CPU adapting…' : `Plan round ${match.round + 1}`} <ChevronRight/></button>
     </div>}
   </section>
 }

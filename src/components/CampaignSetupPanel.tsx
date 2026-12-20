@@ -12,6 +12,7 @@ interface CampaignSetupPanelProps {
   placementId?: string
   placementHint?: string
   onSelectPlacement?: (id: string) => void
+  guided?: boolean
   online?: boolean
   busy?: boolean
   locked?: boolean
@@ -19,7 +20,7 @@ interface CampaignSetupPanelProps {
 }
 
 export function CampaignSetupPanel({
-  match, onContinue, placementId, placementHint, onSelectPlacement, online = false,
+  match, onContinue, placementId, placementHint, onSelectPlacement, guided, online = false,
   busy = false, locked = false, opponentLocked = false,
 }: CampaignSetupPanelProps) {
   const setup = match.setup
@@ -46,7 +47,7 @@ export function CampaignSetupPanel({
         const Icon = siteIcons[site.kind]
         return <button type="button" key={site.id} className="site-chip"
           aria-label={placed ? `${label}, placed` : label} aria-pressed={!locked && placementId === site.id}
-          disabled={locked || busy} onClick={() => onSelectPlacement?.(site.id)}>
+          disabled={locked || busy || (guided && placementId !== site.id)} onClick={() => onSelectPlacement?.(site.id)}>
           <Icon aria-hidden="true"/>
           <span>{site.kind === 'base' ? 'Airfield' : site.kind === 'radar' ? 'Radar' : label}</span>
           {placed ? <Check className="site-placed-cue" aria-hidden="true"/> : null}

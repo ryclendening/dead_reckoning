@@ -21,13 +21,15 @@ function fanPosition(object: Object3D, camera: Camera, { width, height }: { widt
   return [MathUtils.clamp(x, inset, width - inset), y < (paged ? 108 : 76) ? y + distance : y - distance]
 }
 
-export function AirfieldAircraft({ assets, squadrons, selectedId, plannedIds, repairIds, mode, onSelect }: {
+export function AirfieldAircraft({ assets, squadrons, selectedId, plannedIds, repairIds, mode, onSelect, onOpenBase, rosterId }: {
   assets: Asset[]
   squadrons: Squadron[]
   selectedId?: string
   plannedIds: string[]
   repairIds?: ReadonlySet<string>
   mode: 'plan' | 'review' | 'service'
+  rosterId?: string
+  onOpenBase?: (id: string) => void
   onSelect?: (id: string) => void
 }) {
   const canvas = useThree(state => state.gl.domElement)
@@ -60,9 +62,9 @@ export function AirfieldAircraft({ assets, squadrons, selectedId, plannedIds, re
     if (base.health <= 0) return null
     return <group key={base.id}>
       <Html position={position} center zIndexRange={open ? [8, 8] : [7, 7]} style={{ pointerEvents: 'none' }}>
-        {count > 0 ? <button type="button" className="airfield-aircraft-count" data-current={current} data-repair={needsRepair}
-          aria-label={label} aria-expanded={open} title={label} onPointerDown={event => event.stopPropagation()}
-          onClick={event => { event.stopPropagation(); setExpandedId(open ? undefined : base.id) }}>
+        {count > 0 ? <button type="button" className="airfield-aircraft-count" data-home={base.kind==='base'} data-current={current} data-repair={needsRepair}
+          aria-label={label} aria-expanded={onOpenBase ? rosterId === base.id : open} title={label} onPointerDown={event => event.stopPropagation()}
+          onClick={event => { event.stopPropagation(); if (onOpenBase) return onOpenBase(base.id); setExpandedId(open ? undefined : base.id) }}>
           <Plane aria-hidden="true"/><b>{count}</b><ChevronDown aria-hidden="true"/>
         </button> : <span className="airfield-aircraft-count empty" aria-label={label}><Plane aria-hidden="true"/><b>0</b></span>}
       </Html>
