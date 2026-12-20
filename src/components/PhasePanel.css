@@ -322,12 +322,32 @@
 .phase-panel .adapt-site-status { margin-top: 3px; }
 .phase-panel .adapt-placement-drawer .campaign-placement-confirm { justify-content: end; margin-top: 8px; }
 
-.battlefield-workspace > .debrief-summary {
-  grid-template-rows: auto minmax(0, 1fr) var(--panel-footer);
-  flex-basis: clamp(275px, 43dvh, 400px);
-  border-top: 1px solid var(--edge);
+.debrief-report {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  height: min(42dvh, 380px);
+  min-height: 0;
+  overflow-y: auto;
   font: 500 13px/1.35 var(--ui);
-  font-variant-numeric: tabular-nums;
+}
+.debrief-totals {
+  display: flex;
+  flex: 1;
+  justify-content: space-around;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.debrief-totals b { color: var(--readout); font-size: 16px; }
+.debrief-preview { margin: 0; max-height: 15dvh; overflow-y: auto; }
+.debrief-preview b { color: var(--readout); }
+.debrief-summary .phase-panel-footer > button { flex: 1; }
+.debrief-summary .debrief-totals ~ button { flex: none; }
+@media (max-width: 640px) {
+  .debrief-summary .phase-panel-footer { flex-wrap: wrap; }
+  .debrief-summary .debrief-totals { flex-basis: 100%; }
+  .debrief-summary .debrief-totals ~ button { flex: 1; }
 }
 .debrief-stats { display: grid; gap: 6px; }
 .debrief-feed-heading, .debrief-campaign, .debrief-metrics { display: flex; gap: 5px; }
@@ -380,13 +400,13 @@
 .debrief-report-details p, .debrief-report-details dl { margin: 0; padding: 4px 6px 10px; color: var(--muted); }
 .debrief-report-details dl > div { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
 .debrief-report-details dd { margin: 0; white-space: nowrap; color: var(--readout); }
-.debrief-summary .phase-panel-footer > button { width: 100%; }
+
 @media (min-width: 850px) and (min-height: 560px) {
-  .battlefield-workspace > .debrief-summary {
-    flex-basis: clamp(350px, 37dvh, 410px);
+  .debrief-report {
+    height: clamp(310px, 37dvh, 380px);
     grid-template-columns: minmax(294px, 35%) minmax(0, 1fr);
     gap: 8px 28px;
-    padding: 16px max(24px, (100% - 1120px) / 2) max(14px, env(safe-area-inset-bottom));
+    grid-template-rows: auto minmax(0, 1fr);
     font-size: 14px;
   }
   .debrief-feed { display: contents; }
@@ -407,7 +427,7 @@
   .debrief-event-copy b { font-size: 18px; }
   .debrief-event-copy > span, .debrief-event-meta { font-size: 13px; }
   .debrief-event-meta { padding-left: 14px; border-left: 1px solid var(--rule); }
-  .debrief-summary .phase-panel-footer { grid-row: 3; }
+  .debrief-breakdown { grid-area: 2 / 1; }
 }
 @media (max-width: 849px), (max-height: 559px) {
   .debrief-stats svg { display: none; }
@@ -491,12 +511,8 @@
   }
   .battlefield-workspace { flex-direction: row; }
   .phase-plan .battlefield-workspace, .phase-adapt .battlefield-workspace:has(> .resupply-bar) { flex-direction: column; }
-  .battlefield-workspace > .phase-panel.debrief-summary {
-    flex-basis: var(--landscape-panel-width);
-    border-top: 0;
-    border-left: 2px solid var(--edge);
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
-  }
+  .debrief-report { grid-template-rows: auto auto; }
+  .debrief-report .debrief-feed { overflow: visible; }
   .battlefield-workspace > .resupply-bar, .phase-plan .battlefield-workspace > .online-wait-panel {
     border-left: 0;
     border-top: 2px solid var(--edge);
@@ -510,7 +526,7 @@
     --panel-gap: 4px;
     padding-block: 5px max(5px, env(safe-area-inset-bottom));
   }
-  .game-frame:is(.phase-debrief, .phase-adapt:has(.resupply-panel:not(.resupply-bar))) > .pvp-base-health {
+  .game-frame.phase-adapt:has(.resupply-panel:not(.resupply-bar)) > .pvp-base-health {
     position: absolute;
     inset: auto calc(var(--landscape-panel-width) + 8px) 8px 8px;
     z-index: 7;
@@ -521,7 +537,7 @@
 }
 
 /* Keep the map full size while selecting a site, drawing routes or buying assets. */
-.battlefield-workspace > :is(.planning-strip, .deployment-strip, .resupply-panel) {
+.battlefield-workspace > :is(.planning-strip, .deployment-strip, .resupply-panel, .debrief-summary) {
   --panel-footer: 46px;
   --panel-gap: 12px;
   position: absolute;
@@ -634,7 +650,7 @@
 .planning-strip .online-commit-first { grid-area: 1 / 1; }
 .planning-strip .planning-strip-actions > .shelf-primary { white-space: nowrap; }
 @media (max-width: 760px), (max-height: 540px) {
-  .battlefield-workspace > :is(.planning-strip, .deployment-strip, .resupply-panel) {
+  .battlefield-workspace > :is(.planning-strip, .deployment-strip, .resupply-panel, .debrief-summary) {
     --panel-footer: 44px;
     --panel-gap: 8px;
     bottom: var(--safe-bottom);
@@ -906,3 +922,10 @@
   .planning-roster { top: 4px; max-height: calc(100% - 8px); }
   .map-wrap:has(.planning-roster) .map-control-stack { left: 106px; }
 }
+
+.phase-debrief .debrief-summary {
+  max-width: 680px;
+  padding: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.phase-debrief .debrief-summary:has(.debrief-report:not([hidden])) { max-width: 1040px; }

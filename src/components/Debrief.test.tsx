@@ -6,12 +6,27 @@ import { debriefMapSites } from '../game/debriefMap'
 import { resolveRound } from '../game/engine'
 
 describe('mission debrief surface',()=>{
+  it('starts compact with totals, a report toggle, and the next action',()=>{
+    const match=createMatch()
+    const result=resolveRound(match)
+    const view={...match,phase:'debrief' as const,lastResult:{...result,friendlyLosses:2,enemyLosses:3}}
+    const markup=renderToStaticMarkup(<Debrief match={view} onFocus={()=>{}} onResupply={()=>{}}/>)
+    expect(markup).toContain('class="debrief-report" hidden')
+    expect(markup).toContain('aria-expanded="false" aria-controls="round-report">Full Report')
+    expect(markup).toContain('Payout <b>+')
+    expect(markup).toContain('Kills <b>3')
+    expect(markup).toContain('Losses <b>2')
+    expect(markup).toContain('Open Resupply')
+  })
+
   it('shows home base damage before losses, payouts, and round highlights',()=>{
     const match=createMatch()
     const result=resolveRound(match)
     const view={...match,phase:'debrief' as const,playerBaseHealth:20,lastResult:{...result,baseDamage:80}}
-    const markup=renderToStaticMarkup(<Debrief match={view} onFocus={()=>{}} onResupply={()=>{}}/>)
+    const markup=renderToStaticMarkup(<Debrief initiallyOpen match={view} onFocus={()=>{}} onResupply={()=>{}}/>)
 
+    expect(markup).toContain('aria-expanded="true" aria-controls="round-report">Close Report')
+    expect(markup).not.toContain('class="debrief-report" hidden')
     expect(markup).toContain('Home base <b>100 → 20 HP</b>')
     expect(markup.indexOf('100 → 20 HP')).toBeLessThan(markup.indexOf('Friendly lost'))
     expect(markup.indexOf('100 → 20 HP')).toBeLessThan(markup.indexOf('Round payout'))
@@ -27,6 +42,7 @@ describe('mission debrief surface',()=>{
     const event=site.events[0]
     const markup=renderToStaticMarkup(<Debrief match={view} focusedEvent={event.id} onFocus={()=>{}} onResupply={()=>{}}/>)
 
+    expect(markup).toContain('class="debrief-preview" role="status"')
     expect(markup).toContain('+$110M')
     expect(markup).toContain('<dt>Round pay</dt><dd>+$80M</dd>')
     expect(markup).toContain('Recovered intel <small>$20M per new site</small></dt><dd>+$20M</dd>')

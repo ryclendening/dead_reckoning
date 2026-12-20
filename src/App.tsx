@@ -896,7 +896,7 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
         onCommit={commit} commitDisabled={!practiceReady} step={planningStep} onClose={closePlanningOrder} reviewedIds={reviewedIds}
         reviewedCount={reviewedCount} totalCount={viableFormationIds.length} groundTargets={groundTargets}
         onlineLock={Boolean(onlineSession)} cpuPlanning={cpuPlanningRound===match.round} allowEmptyCommit/>:null}
-      {match.phase==='debrief'&&match.lastResult&&!replayActive?<Debrief key={match.round} match={match} focusedEvent={focusedDebriefEvent} onFocus={focusDebrief}
+      {match.phase==='debrief'&&match.lastResult&&!replayActive?<Debrief initiallyOpen={tutorial} key={match.round} match={match} focusedEvent={focusedDebriefEvent} onFocus={focusDebrief}
         onResupply={practiceResult==='finish'?leaveMatch:practiceResult==='retry'?retryPlan
           :practiceResult==='defense'?()=>startExercise(TUTORIAL_DEFENSE_ROUND):practiceResult==='bomber'?()=>startExercise(TUTORIAL_ROUNDS):enterResupply}
         actionLabel={practiceResult==='finish'?'Finish tutorial':practiceResult==='retry'?'Retry flight'
@@ -930,10 +930,12 @@ function baseHealthChange(health:number,damage:number){
   return start>end?`${start} → ${end} HP`:`${end} HP`
 }
 
-export function Debrief({match,focusedEvent,onFocus,onResupply,actionLabel,pending=false}:{
-  match:MatchState;focusedEvent?:string;onFocus:(point:Point,eventId?:string)=>void;onResupply:()=>void;actionLabel?:string;pending?:boolean
+export function Debrief({match,initiallyOpen=false,focusedEvent,onFocus,onResupply,actionLabel,pending=false}:{
+  match:MatchState;initiallyOpen?:boolean;focusedEvent?:string;onFocus:(point:Point,eventId?:string)=>void;onResupply:()=>void;actionLabel?:string;pending?:boolean
 }){
   const result=match.lastResult!
+  const [expanded,setExpanded]=useState(initiallyOpen)
+  const reportToggle=useRef<HTMLButtonElement>(null)
   const activeRow=useRef<HTMLButtonElement>(null)
   const outcome=campaignOutcome(match)
   const message=outcome?campaignOutcomeMessage(outcome):undefined
@@ -944,11 +946,13 @@ export function Debrief({match,focusedEvent,onFocus,onResupply,actionLabel,pendi
   const enemyBase=match.enemyAssets.find(asset=>asset.kind==='base'&&asset.intel==='confirmed'&&!asset.hidden)
   const orders=missionOrderDebrief(match,result)
   const reports=useMemo(()=>debriefMapSites(result).flatMap(site=>site.events.map(event=>({site,event}))).sort((a,b)=>a.event.time-b.event.time||a.event.id.localeCompare(b.event.id)),[result])
+  const selected=focusedEvent?reports.find(({event})=>event.id===focusedEvent):undefined
   useEffect(()=>{
-    if (focusedEvent) activeRow.current?.scrollIntoView({block: 'nearest'})
-  },[focusedEvent])
+    if (expanded&&focusedEvent) activeRow.current?.scrollIntoView({block: 'nearest'})
+  },[expanded,focusedEvent])
 
   return <section className="phase-panel debrief-summary" aria-label="After action summary">
+    <div id="round-report" className="debrief-report" hidden={!expanded}>
     <div className="debrief-stats">
     <header className="debrief-feed-heading">
       {isCampaign(match)?<div className="debrief-campaign" role="group" aria-label="Base health">
@@ -969,7 +973,7 @@ export function Debrief({match,focusedEvent,onFocus,onResupply,actionLabel,pendi
       {reports.length?<ol className="debrief-event-list" aria-label="Round events">
         {reports.map(({site,event})=><li key={event.id}>
           <button type="button" className={`debrief-site ${event.side}`} aria-pressed={event.id===focusedEvent} data-kind={event.kind} ref={event.id===focusedEvent?activeRow:undefined}
-            onClick={()=>onFocus(site.position,event.id)}>
+            onClick={()=>{onFocus(site.position,event.id);setExpanded(false);reportToggle.current?.focus({preventScroll:true})}}>
             <span className="debrief-event-icon"><DebriefSymbol kind={event.kind}/></span>
             <span className="debrief-event-copy"><b>{event.title}</b><span>{event.detail}</span></span>
             <span className="debrief-event-meta">
@@ -993,7 +997,16 @@ export function Debrief({match,focusedEvent,onFocus,onResupply,actionLabel,pendi
       </details>
       </div>
     </div>
-    <div className="phase-panel-footer"><button type="button" className="phase-primary" disabled={pending} onClick={onResupply}>{pending?'Loading…':actionLabel??(message?'View outcome':'Open Resupply')} <ChevronRight/></button></div>
+    </div>
+    {!expanded&&selected?<p className="debrief-preview" role="status"><b>Site {selected.site.number} · {selected.event.title}</b> {selected.event.detail}</p>:null}
+    <div className="phase-panel-footer">
+      {!expanded?<div className="debrief-totals" role="group" aria-label="Round totals">
+        <span>Payout <b>+{formatCash(total)}</b></span>
+        <span>Kills <b>{result.enemyLosses}</b></span>
+        <span>Losses <b>{result.friendlyLosses}</b></span>
+      </div>:null}
+      <button ref={reportToggle} type="button" aria-expanded={expanded} aria-controls="round-report" onClick={()=>setExpanded(!expanded)}>{expanded?'Close Report':'Full Report'}</button>
+      <button type="button" className="phase-primary" disabled={pending} onClick={onResupply}>{pending?'Loading…':actionLabel??(message?'View outcome':'Open Resupply')} <ChevronRight/></button></div>
   </section>
 }
 

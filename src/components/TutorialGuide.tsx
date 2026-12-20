@@ -349,7 +349,7 @@ export function campaignLesson(state: GuideState & { available: boolean; invalid
           : 'Choose Done to confirm this flight. You can then plan another flight or commit the round.'] }
     }
     case 'debrief': return { title: 'Review the round', control: '.debrief-summary .phase-primary',
-      pages: ['Tap a report to see where it happened. Use the highlighted button to continue.'] }
+      pages: ['Open Full Report and tap an event to see where it happened. Use the highlighted button to continue.'] }
     case 'adapt':
       if (state.building) return state.preview
         ? { title: 'Check the site', control: '.campaign-placement-confirm .phase-primary',
