@@ -109,6 +109,17 @@
 }
 .phase-help-dialog h2 { margin: 0; font: 750 21px/1.15 var(--ui); letter-spacing: -.03em; }
 .phase-help-dialog header button { color: var(--signal); }
+.phase-help-dialog .request-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  color: #ffcf86;
+  background: #ffbd5814;
+  border: 1px solid #ffbd5866;
+  border-radius: 8px;
+}
 .phase-help-dialog dl { display: grid; gap: 18px; margin: 16px 0 0; }
 .phase-help-dialog dt { font-weight: 700; }
 .phase-help-dialog dd { margin: 4px 0 0; color: var(--muted); }

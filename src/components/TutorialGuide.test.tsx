@@ -190,6 +190,12 @@ describe('map callouts', () => {
 })
 
 describe('campaign tips', () => {
+  it('offers an immediate tip in phase help when coaching is available', () => {
+    const props = { round: 1, phase: 'plan' as const, debugScenario: 'campaign' as const,
+      onDebugScenario: noop, onReboot: noop, onMenu: noop }
+    expect(renderToStaticMarkup(<TopBar {...props} onTip={noop}/>)).toContain('Show me a tip')
+    expect(renderToStaticMarkup(<TopBar {...props}/>)).not.toContain('Show me a tip')
+  })
   const state = { ...defaults, available: true, invalid: false }
   it('points at a legal hex without practice objectives', () => {
     const tip = campaignLesson({ ...state, match: draft })!

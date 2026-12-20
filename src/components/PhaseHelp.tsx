@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react'
-import { CircleHelp } from 'lucide-react'
+import { CircleHelp, GraduationCap } from 'lucide-react'
 import type { Phase } from '../game/types'
 import { DebriefLegend } from './DebriefSymbols'
 import { RADAR_PLACEMENT_HELP } from './DefenseSiteDetails'
@@ -64,7 +64,7 @@ const campaignEnd: (typeof help)[PlayPhase] = {
   tips: [['Review the outcome', 'The result explains what ended the campaign. Return to the menu to start a new match.']],
 }
 
-export function PhaseHelp({ phase, online }: { phase: Phase; online: boolean }) {
+export function PhaseHelp({ phase, online, onTip }: { onTip?: () => void; phase: Phase; online: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const dialogId = useId()
   const titleId = `${dialogId}-title`
@@ -78,6 +78,10 @@ export function PhaseHelp({ phase, online }: { phase: Phase; online: boolean }) 
         <h2 id={titleId}>{content.title} help</h2>
         <button type="button" aria-label="Close help" onClick={() => dialog.current?.close()}>Done</button>
       </header>
+      {onTip && <button type="button" className="request-tip" onClick={() => {
+        dialog.current?.close()
+        onTip()
+      }}><GraduationCap aria-hidden="true"/> Show me a tip</button>}
       <dl>
         {content.tips.map(([label, tip]) => <div key={label}><dt>{label}</dt><dd>{tip}</dd></div>)}
         {online && content.online ? <div><dt>Multiplayer</dt><dd>{content.online}</dd></div> : null}

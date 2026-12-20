@@ -87,6 +87,7 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
   const [tipsMuted,setTipsMuted]=useState(false)
   const [tutorialOpen,setTutorialOpen]=useState(false)
   const [initial]=useState(()=>tutorial?{match:createTutorial(),hasCampaign:false}:loadMatch())
+  const requestTip=useRef<(()=>void)|null>(null)
   const projection=useRef<MapAnchor | null>(null)
   const practicePlan=useRef<MatchState | undefined>(undefined)
   const [match,setMatch]=useState<MatchState>(initial.match)
@@ -812,9 +813,12 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
     resetPlanningUi()
     setMatch(practicePlan.current)
   }
+  const tipsAvailable=!tutorial&&!onlineSession&&campaign&&!aaaDestinations&&
+        (visiblePhase==='deploy'||visiblePhase==='plan'||visiblePhase==='debrief'||visiblePhase==='adapt'&&
+          (procurementMode==='placing'||procurementMode==='closed'&&economyTarget.kind==='campaign'))
   return <main className="app-shell">
     <div data-training={trainingCue} className={`game-frame phase-${visiblePhase} ${planningStep!=='idle'||visiblePhase==='execute'&&executionBaseId?'shelf-open chit-queue-open':''} ${planningStep==='route'?'route-step-open':''}`}>
-      <TopBar round={match.round} phase={visiblePhase} debugScenario={match.debugScenario??'campaign'} onDebugScenario={selectScenario} onReboot={restart} onMenu={leaveMatch} onlineStatus={onlineStatus} tutorial={tutorial}/>
+      <TopBar onTip={tipsAvailable?()=>requestTip.current?.():undefined} round={match.round} phase={visiblePhase} debugScenario={match.debugScenario??'campaign'} onDebugScenario={selectScenario} onReboot={restart} onMenu={leaveMatch} onlineStatus={onlineStatus} tutorial={tutorial}/>
       {onlineSession&&visiblePhase!=='deploy'?<div className="pvp-base-health" aria-label="Airfield health">
         <span>Home base <b>{Math.round(liveHomeHealth)} HP</b></span>
         <span>Enemy base <b>{enemyBaseOnMap?`${Math.round(enemyBaseOnMap.health)} HP`:'Unknown'}</b></span>
@@ -822,10 +826,8 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
       {onlineInvite&&!onlineView?.joined ? <OnlineInviteCode key={onlineInvite} code={onlineInvite}/> : null}
       {(onlineCommandError||onlineError)?<div className="online-command-error" role="alert"><span>{onlineCommandError??onlineError}</span><button type="button" disabled={onlineCommandBusy} onClick={retryOnline}>RETRY</button></div>:null}
       <div className="battlefield-workspace">
-      {!tutorial&&!onlineSession&&campaign&&!tipsMuted&&!aaaDestinations&&
-        (visiblePhase==='deploy'||visiblePhase==='plan'||visiblePhase==='debrief'||visiblePhase==='adapt'&&
-          (procurementMode==='placing'||procurementMode==='closed'&&economyTarget.kind==='campaign'))&&
-        <CampaignGuide key={[placementId,rosterId,planningStep,editingReturn,reviewedCount,procurementMode,procurementActionId,procurementPlacement,focusedDebriefEvent,selectedAssetId].join('/')}
+      {tipsAvailable&&
+        <CampaignGuide requestTip={requestTip} muted={tipsMuted} key={[placementId,rosterId,planningStep,editingReturn,reviewedCount,procurementMode,procurementActionId,procurementPlacement,focusedDebriefEvent,selectedAssetId].join('/')}
           match={match} projection={projection} placementId={placementId} editing={editingOrder?selected:undefined}
           available={viableFormationIds.length>0} invalid={!recoveryView?.valid} returning={editingReturn}
           ready={reviewedCount>0} rosterOpen={Boolean(rosterId)} building={procurementMode==='placing'?procurementDefinition?.kind:undefined}

@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, GraduationCap, LocateFixed, Minus } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useImperativeHandle, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { MapAnchor } from './MapAnchor'
 import { confirmedStrikeTarget, CAMPAIGN_ROUND_LIMIT } from '../game/campaign'
 import { FIGHTER_CAP_DEFENSE_DELTA, FIGHTER_PATROL_ATTACK_DELTA, FIGHTER_PATROL_EXPOSURE_DELTA } from '../game/combat'
@@ -308,7 +308,7 @@ export function TutorialGuide({ onFocus, projection, ...state }: GuideProps) {
   return <MapLesson key={key} lesson={lesson} projection={projection} onFocus={onFocus}/>
 }
 
-type CampaignProps = GuideProps & { available: boolean; invalid: boolean; onMute: () => void }
+type CampaignProps = GuideProps & { available: boolean; invalid: boolean; muted: boolean; requestTip: RefObject<(() => void) | null>; onMute: () => void }
 
 export function campaignLesson(state: GuideState & { available: boolean; invalid: boolean }): Lesson | undefined {
   const { match, editing, ready, returning, rosterOpen, available, invalid } = state
@@ -360,13 +360,18 @@ export function campaignLesson(state: GuideState & { available: boolean; invalid
   }
 }
 
-export function CampaignGuide({ projection, onFocus, onMute, ...state }: CampaignProps) {
+export function CampaignGuide({ projection, onFocus, onMute, muted, requestTip, ...state }: CampaignProps) {
+  const [request, setRequest] = useState(0)
   const [pausedAt, setPausedAt] = useState<MatchState>()
+  useImperativeHandle(requestTip, () => () => {
+    setRequest(count => count + 1)
+    setPausedAt(state.match)
+  }, [state.match])
   useEffect(() => {
     const schedule = () => {
       window.clearTimeout(timer)
       setPausedAt(undefined)
-      if (!document.hidden) timer = window.setTimeout(() => setPausedAt(state.match), 25000)
+      if (!muted && !document.hidden) timer = window.setTimeout(() => setPausedAt(state.match), 25000)
     }
     let timer: number | undefined
     schedule()
@@ -375,13 +380,13 @@ export function CampaignGuide({ projection, onFocus, onMute, ...state }: Campaig
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', schedule)
     }
-  }, [state.match])
+  }, [state.match, muted])
   if (pausedAt !== state.match) return null
   const lesson = campaignLesson(state)
-  return lesson ? <MapLesson lesson={lesson} projection={projection} onFocus={onFocus} onMute={onMute}/> : null
+  return lesson ? <MapLesson key={request} muted={muted} lesson={lesson} projection={projection} onFocus={onFocus} onMute={onMute}/> : null
 }
 
-function MapLesson({ lesson, projection, onFocus, onMute }: Pick<GuideProps, 'projection' | 'onFocus'> & { lesson: Lesson; onMute?: () => void }) {
+function MapLesson({ lesson, projection, onFocus, onMute, muted }: Pick<GuideProps, 'projection' | 'onFocus'> & { lesson: Lesson; muted?: boolean; onMute?: () => void }) {
   const { title, pages, focus } = lesson
   const [page, setPage] = useState(0)
   const [collapsed, setCollapsed] = useState(false)
@@ -420,7 +425,7 @@ function MapLesson({ lesson, projection, onFocus, onMute }: Pick<GuideProps, 'pr
       </header>
       <p key={page} aria-live="polite" aria-atomic="true">{pages[page]}</p>
       <footer>
-        {onMute && <button type="button" onClick={onMute}>Mute tips</button>}
+        {onMute && !muted && <button type="button" onClick={onMute}>Mute auto tips</button>}
         {page > 0 && <button type="button" aria-label="Previous tip" onClick={() => setPage(page - 1)}><ChevronLeft/></button>}
         {pages.length > 1 && <small>{page + 1} / {pages.length}</small>}
         {showLocator && <button type="button" className="tutorial-locate" aria-label={focus.label} title={focus.label}

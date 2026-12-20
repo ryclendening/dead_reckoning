@@ -33,13 +33,14 @@ const phases: Partial<Record<Phase, string>> = {
   deploy: 'Deploy', plan: 'Plan', execute: 'Execute', debrief: 'Debrief', adapt: 'Resupply',
 }
 
-export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot, onMenu, onlineStatus, tutorial }: {
+export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot, onMenu, onlineStatus, tutorial, onTip }: {
   round: number
   phase: Phase
   debugScenario: DebugScenario
   onDebugScenario: (scenario: DebugScenario) => void
   onReboot: () => void
   onMenu: () => void
+  onTip?: () => void
   tutorial?: boolean
   onlineStatus?: string
 }) {
@@ -66,7 +67,7 @@ export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot,
           {DEBUG_SCENARIOS.map(scenario => <option key={scenario} value={scenario}>{DEBUG_SCENARIO_LABELS[scenario]}</option>)}
         </select><button className="reboot" onClick={onReboot}><RotateCcw/> Reboot</button></div>
       </details>}
-      <PhaseHelp phase={phase} online={Boolean(onlineStatus)}/>
+      <PhaseHelp onTip={onTip} phase={phase} online={Boolean(onlineStatus)}/>
     </div>
   </header>
 }

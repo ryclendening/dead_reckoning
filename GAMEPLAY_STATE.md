@@ -14,7 +14,7 @@ This is the source of truth for behavior implemented in the current build. It re
 
 ### Campaign tips
 
-In single-player campaigns, a 25-second pause on the same step can bring up a tutorial-style card during deployment, planning, debrief or resupply. A gold pointer marks a suggested legal hex or relevant control when visible. Progress clears the card. Minimize it to keep **Show tip** available or choose **Mute tips** for the rest of the page session. Tips do not move the camera or restrict orders.
+In single-player campaigns, a 25-second pause on the same step can bring up a tutorial-style card during deployment, planning, debrief or resupply. A gold pointer marks a suggested legal hex or relevant control when visible. Progress clears the card. Minimize it to keep **Show tip** available or choose **Mute auto tips** for the rest of the page session. Open **? → Show me a tip** to request the current card immediately, even with automatic tips muted. Tips do not move the camera or restrict orders.
 
 ## Optional Tutorial
 
@@ -339,6 +339,8 @@ Available fixtures:
 This log keeps only current net changes. Superseded intermediate states belong in git history.
 
 ### 2026-12-20
+
+- Added on-demand campaign tips to phase help wherever automatic guidance is available.
 
 - Added delayed campaign tips using the tutorial cards and map pointers. Hidden tabs reset the delay. Practice, online matches, debug scenarios and live execution receive no campaign tips.
 
