@@ -345,9 +345,25 @@
 .debrief-summary .phase-panel-footer > button { flex: 1; }
 .debrief-summary .debrief-totals ~ button { flex: none; }
 @media (max-width: 640px) {
-  .debrief-summary .phase-panel-footer { flex-wrap: wrap; }
-  .debrief-summary .debrief-totals { flex-basis: 100%; }
-  .debrief-summary .debrief-totals ~ button { flex: 1; }
+  .debrief-summary .phase-panel-footer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .debrief-summary .debrief-totals {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: auto auto auto;
+    align-items: baseline;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .debrief-totals b { font-size: 14px; }
+  .debrief-summary .phase-panel-footer > button {
+    width: 100%;
+    height: auto;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
 }
 .debrief-stats { display: grid; gap: 6px; }
 .debrief-feed-heading, .debrief-campaign, .debrief-metrics { display: flex; gap: 5px; }
@@ -430,6 +446,17 @@
   .debrief-breakdown { grid-area: 2 / 1; }
 }
 @media (max-width: 849px), (max-height: 559px) {
+  /* One touch scroll area for stats, events and details. Keep actions outside it. */
+  .phase-debrief .battlefield-workspace > .debrief-summary {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
+  .debrief-report {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max-content max-content;
+    overscroll-behavior: contain;
+  }
+  .debrief-report .debrief-feed { overflow: visible; }
   .debrief-stats svg { display: none; }
   .debrief-campaign, .debrief-metrics { flex: 1; }
   .debrief-feed-heading, .debrief-metrics { font-size: 11px; }
@@ -511,8 +538,6 @@
   }
   .battlefield-workspace { flex-direction: row; }
   .phase-plan .battlefield-workspace, .phase-adapt .battlefield-workspace:has(> .resupply-bar) { flex-direction: column; }
-  .debrief-report { grid-template-rows: auto auto; }
-  .debrief-report .debrief-feed { overflow: visible; }
   .battlefield-workspace > .resupply-bar, .phase-plan .battlefield-workspace > .online-wait-panel {
     border-left: 0;
     border-top: 2px solid var(--edge);
