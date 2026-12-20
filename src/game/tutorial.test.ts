@@ -9,9 +9,10 @@ import { maxEscortRoute } from './escortRoute'
 import { flightRangeFor } from './flightRules'
 import { axialToPoint } from './hex'
 import { planBombingTarget } from './groundStrikePlanning'
-import { mapStrikeOrder, resetMapOrder } from './mapPlanning'
+import { mapProtectOrder, mapStrikeOrder, resetMapOrder } from './mapPlanning'
+import { generateRouteTemplate } from './routeTemplates'
 import { RECON_GROUND_OBSERVATION_RANGE } from './siteObservation'
-import { createTutorial, createTutorialExercise, trainingOrder, trainingOrderPlotted, forwardSiteHint, TRAINING_SEARCH, TUTORIAL_BOMB_TARGETS, TUTORIAL_DEFENSE_ROUND, TUTORIAL_ROUNDS, tutorialDebrief, tutorialOrderReady, tutorialStrikeRound } from './tutorial'
+import { createTutorial, createTutorialExercise, trainingDefenseStation, trainingOrder, trainingOrderPlotted, forwardSiteHint, TRAINING_SEARCH, TRAINING_PROTECT_MIN_RADIUS, TRAINING_PROTECT_MAX_RADIUS, TUTORIAL_BOMB_TARGETS, TUTORIAL_DEFENSE_ROUND, TUTORIAL_ROUNDS, tutorialDebrief, tutorialOrderReady, tutorialStrikeRound } from './tutorial'
 import type { MatchState, Point, Squadron } from './types'
 
 function deploy() {
@@ -111,10 +112,26 @@ describe('tutorial scout and strike rounds', () => {
   })
 })
 
-it('flies the two prepared defense orders into one dogfight with independently firing wingmen', () => {
-  const plan = createTutorialExercise(TUTORIAL_DEFENSE_ROUND)
+it.each([TRAINING_PROTECT_MIN_RADIUS, TRAINING_PROTECT_MAX_RADIUS])('flies the guided defense orders into one dogfight with a %s-unit Protect ring', radius => {
+  const exercise = createTutorialExercise(TUTORIAL_DEFENSE_ROUND)
+  expect(exercise.world.terrain?.archetype).toBe('highlands')
+  expect(exercise.squadrons.every(flight => flight.routeIngress.length === 1 && !flight.sortieOrdered)).toBe(true)
+  expect(trainingOrder(exercise, new Set())).toBe('protect')
+  const station = trainingDefenseStation(exercise)
+  const [viper, falcon] = exercise.squadrons
+  const protect = mapProtectOrder(exercise, falcon, station, radius)!
+  expect(trainingOrder({ ...exercise, squadrons: [viper, protect] }, new Set(['falcon']))).toBe('patrol')
+  const patrol = generateRouteTemplate({
+    template: 'forward-patrol', ingress: [viper.routeIngress[0], station], maxDistance: flightRangeFor(viper),
+    bounds: exercise.world.presentationBounds, terrain: exercise.world.terrain,
+  })
+  const plan = {
+    ...exercise,
+    squadrons: [{ ...viper, route: patrol.route, routeIngress: patrol.ingress }, protect]
+      .map(flight => ({ ...flight, sortieOrdered: true, plannedRecoveryFieldId: 'p-base' })),
+  }
   const confirmed = new Set(plan.squadrons.map(flight => flight.id))
-  expect(plan.squadrons.map(flight => flight.mission)).toEqual(['forward-patrol', 'defensive-cap'])
+  expect(trainingOrder(plan, confirmed)).toBeUndefined()
   expect(validateRecoveryPackage(plan, flightRangeFor, confirmed).valid).toBe(true)
   const result = resolveRound(plan)
   const dogfights = result.combatSequences.filter(sequence => sequence.kind === 'dogfight')

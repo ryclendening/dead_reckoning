@@ -3,18 +3,25 @@ import { prepareCpuRound } from './cpu/planner'
 import { createCampaignDraft, createMatch } from './data'
 import { advanceToNextRound, constructionPlacementValidator } from './economy'
 import { inCoverageCircle } from './equipmentRules'
-import { flightRangeFor } from './flightRules'
 import { distanceBetween } from './forwardBasing'
 import { axialToPoint, snapToHex } from './hex'
-import { mapProtectOrder, resetMapOrder } from './mapPlanning'
+import { resetMapOrder } from './mapPlanning'
 import { OPENING_CONDITION } from './openingForces'
-import { generateRouteTemplate } from './routeTemplates'
 import type { MatchState, Point, Squadron } from './types'
 
 export const TUTORIAL_ROUNDS = 4
 export const TUTORIAL_DEFENSE_ROUND = 3
 export const TUTORIAL_BOMBER_ID = 'training-bison'
 export const TUTORIAL_BOMB_TARGETS = ['e-radar', 'e-base'] as const
+export const TRAINING_DEFENSE_WAYPOINT_RADIUS = .85
+export const TRAINING_PROTECT_MIN_RADIUS = 2.25
+export const TRAINING_PROTECT_MAX_RADIUS = 3
+
+export function trainingDefenseStation(match: MatchState): Point {
+  const home = match.world.friendlyTerritory.center
+  const opposing = match.enemyAssets.find(site => site.kind === 'base')!.position
+  return [(home[0] + opposing[0]) / 2, (home[1] + opposing[1]) / 2]
+}
 
 // A fixed coastal training range. The search area is a waypoint hint, not a
 // revealed site. Even its far edge is within RAVEN's normal observation range.
@@ -35,17 +42,14 @@ export function tutorialStrikeRound(state: MatchState) {
 
 /** The last two exercises start with fresh forces so earlier placements and losses can't change the lesson. */
 export function createTutorialExercise(round: typeof TUTORIAL_DEFENSE_ROUND | typeof TUTORIAL_ROUNDS): MatchState {
-  const initial = createMatch(51, 'easy')
+  const airDefense = round === TUTORIAL_DEFENSE_ROUND
+  const initial = createMatch(airDefense ? 64 : 51, 'easy')
   const home = initial.playerAssets.find(site => site.kind === 'base')!
   const enemyBase = initial.enemyAssets.find(site => site.kind === 'base')!
-  const separation = distanceBetween(home.position, enemyBase.position)
-  const towardEnemy = (distance: number): Point => [
-    home.position[0] + (enemyBase.position[0] - home.position[0]) * distance / separation,
-    home.position[1] + (enemyBase.position[1] - home.position[1]) * distance / separation,
-  ]
   const training = {
     ...initial, round,
-    playerAssets: initial.playerAssets.filter(site => site.kind === 'base' || site.kind === 'radar'),
+    playerAssets: initial.playerAssets.filter(site => site.kind === 'base' || site.kind === 'radar')
+      .map(site => airDefense && site.kind === 'base' ? { ...site, name: 'RIDGE AIRFIELD' } : site),
     enemyAssets: initial.enemyAssets.filter(site => site.kind === 'base' || site.kind === 'radar'),
     cpu: { ...initial.cpu!, plan: undefined },
   }
@@ -65,23 +69,19 @@ export function createTutorialExercise(round: typeof TUTORIAL_DEFENSE_ROUND | ty
     }, { holdFormations: true })
   }
 
-  // Both fighters fly the same approach into the Protect ring, where the lone
-  // opponent meets them. With no ground batteries, the gun exchanges show the wingman's effect.
-  const station = towardEnemy(separation / 2)
-  const [viper, falcon] = training.squadrons
-  const protect = mapProtectOrder(training, resetMapOrder(falcon, home.position), station, 2.5)!
-  const patrol = generateRouteTemplate({
-    template: 'forward-patrol', ingress: [home.position, station],
-    maxDistance: flightRangeFor(viper), bounds: training.world.bounds, terrain: training.world.terrain,
-  })
+  // The player plots both fighters toward the marked pass. A lone opponent crosses it.
   const defense = prepareCpuRound({
-    ...training, selectedId: protect.id,
-    squadrons: [{ ...resetMapOrder(viper, home.position), route: patrol.route, routeIngress: patrol.ingress }, protect]
-      .map(flight => ({ ...flight, sortieOrdered: true, plannedRecoveryFieldId: home.id })),
+    ...training, selectedId: 'falcon',
+    squadrons: training.squadrons.filter(flight => flight.role === 'fighter')
+      .map(flight => resetMapOrder(flight, home.position)),
   }, { holdFormations: true })
   const cpu = defense.cpu!
   const plan = cpu.plan!
-  const approach = [enemyBase.position, towardEnemy(separation / 2 - 2)]
+  const inbound: Point = [
+    home.position[0] + (enemyBase.position[0] - home.position[0]) * .39,
+    home.position[1] + (enemyBase.position[1] - home.position[1]) * .39,
+  ]
+  const approach = [enemyBase.position, inbound]
   return {
     ...defense,
     cpu: { ...cpu, plan: { ...plan, orders: plan.orders.map((flight, index) => index === 0 ? {
@@ -129,14 +129,20 @@ export function tutorialDebrief(match: MatchState) {
   return match.round === 1 && confirmedStrikeTarget(match) ? 'resupply' : 'retry'
 }
 
-export type TrainingOrder = 'scout' | 'escort' | 'strike' | 'bomb'
+export type TrainingOrder = 'scout' | 'escort' | 'strike' | 'protect' | 'patrol' | 'bomb'
 
 export function trainingBombTarget(flight: Squadron) {
   return TUTORIAL_BOMB_TARGETS.find(id => !flight.bombingTargets?.some(target => target.targetId === id))
 }
 
 export function trainingOrder(match: MatchState, confirmed: ReadonlySet<string>): TrainingOrder | undefined {
-  if (match.round === TUTORIAL_DEFENSE_ROUND) return
+  if (match.round === TUTORIAL_DEFENSE_ROUND) {
+    for (const task of ['protect', 'patrol'] as const) {
+      const flight = match.squadrons.find(fighter => fighter.id === (task === 'protect' ? 'falcon' : 'viper'))
+      if (!flight || !confirmed.has(flight.id) || !trainingOrderPlotted(match, flight, task)) return task
+    }
+    return
+  }
   if (match.round === TUTORIAL_ROUNDS) {
     const bomber = match.squadrons.find(flight => flight.id === TUTORIAL_BOMBER_ID)
     if (!bomber || !confirmed.has(bomber.id) || !trainingOrderPlotted(match, bomber, 'bomb')) return 'bomb'
@@ -152,6 +158,8 @@ export function trainingOrderPlotted(match: MatchState, flight: Squadron, order:
   if (order === 'scout') return visitsSearchArea(flight)
   if (order === 'escort') return flight.protectedTargetId === 'raven'
   if (order === 'bomb') return flight.id === TUTORIAL_BOMBER_ID && !trainingBombTarget(flight)
+  if (order === 'protect') return flight.id === 'falcon' && flight.mission === 'defensive-cap' && flight.protectRadius !== undefined
+  if (order === 'patrol') return flight.id === 'viper' && flight.mission === 'forward-patrol' && flight.routeIngress.length === 2
   const base = confirmedStrikeTarget(match)
   return Boolean(base && targetsBase(flight, base.id))
 }

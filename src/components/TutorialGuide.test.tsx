@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { createTutorial, TRAINING_SEARCH } from '../game/tutorial'
+import { createTutorial, createTutorialExercise, trainingDefenseStation, TRAINING_SEARCH } from '../game/tutorial'
 import { resetMapOrder } from '../game/mapPlanning'
 import { CommandShelf, PlanningChitRail, TopBar } from './Hud'
-import { TutorialGuide } from './TutorialGuide'
+import { calloutPosition } from './MapAnchor'
+import { TutorialGuide, tutorialLesson } from './TutorialGuide'
 
 const noop = () => {}
 const draft = createTutorial()
@@ -22,7 +23,13 @@ describe('tutorial coaching', () => {
     expect(header).not.toMatch(/Reboot|Debug scenario/)
     const guide = renderToStaticMarkup(<TutorialGuide {...defaults} match={draft}/>)
     expect(guide).toContain('10 rounds')
-    expect(guide).toContain('air defense and bombing')
+    expect(guide).toContain('Next')
+    expect(guide).toContain('Minimize tip')
+    expect(guide).not.toContain('air defense and bombing')
+    const intro = tutorialLesson({ ...defaults, match: draft })
+    expect(intro.anchor).toEqual(home)
+    expect(intro.pages[1]).toContain('air defense and bombing')
+    expect(intro.pages.at(-1)).toContain('place the runway')
   })
 
   it('checks the actual radar links after placement', () => {
@@ -91,5 +98,40 @@ describe('planning side list', () => {
       onClose={noop} trainingOrder="escort" doneDisabled/>)
     expect(shelf).toMatch(/planning-done" disabled=""/)
     expect(shelf).toContain('>RAVEN 3</option>')
+  })
+})
+
+
+describe('map callouts', () => {
+  it('anchors the highlands lesson at the pass and explains Protect before confirmation', () => {
+    const match = createTutorialExercise(3)
+    const falcon = match.squadrons.find(s => s.id === 'falcon')!
+    const pass = trainingDefenseStation(match)
+    const state = { ...defaults, match, order: 'protect' as const, editing: falcon }
+    expect(tutorialLesson(state).focus?.point).toEqual(pass)
+    const editing = { ...falcon, routeIngress: [falcon.route[0], pass] }
+    expect(tutorialLesson({ ...state, editing }).pages.at(-1)).toContain('Drag')
+    const linked = tutorialLesson({ ...state, editing: { ...editing, protectRadius: 2.5 } })
+    expect(linked.anchor).toEqual(pass)
+    expect(linked.pages.at(-1)).toContain('Done')
+    expect(linked.pages.every(page => page.length < 145)).toBe(true)
+  })
+
+  it('locates the first bomber target and separates its rule from its action', () => {
+    const match = createTutorialExercise(4)
+    const editing = match.squadrons.find(s => s.role === 'bomber')!
+    const lesson = tutorialLesson({ ...defaults, match, editing, order: 'bomb' })
+    expect(lesson.focus?.point).toEqual(match.enemyAssets.find(site => site.kind === 'radar')?.position)
+    expect(lesson.pages[0]).toContain('order')
+    expect(lesson.pages[1]).toContain('Tap the radar')
+  })
+
+  it('keeps the roster clear on phones and hides pointers to offscreen sites', () => {
+    const phone = calloutPosition(180, 450, 360, 520, 244, 155)
+    expect(phone.left).toBeGreaterThan(100)
+    expect(phone.top + 155).toBeLessThan(450)
+    expect(phone.visible).toBe(true)
+    expect(calloutPosition(-10, 200, 360, 520, 244, 155).visible).toBe(false)
+    expect(calloutPosition(930, 420, 1000, 500, 302, 155).left).toBeLessThan(500)
   })
 })

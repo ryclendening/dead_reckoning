@@ -132,6 +132,7 @@ export function CommandShelf({
   const strikeTarget=groundTargets.find(asset=>asset.id===squadron.strikeTargetId)
   const eligibleEscorts=squadrons.filter(item=>item.id!==squadron.id&&reviewedIds.has(item.id)&&item.aircraft>0)
   const routeStatus=trainingOrder==='escort'&&!squadron.protectedTargetId?'Select Escort':trainingOrder==='strike'&&!strikeTarget?'Tap enemy runway':editingReturn?'Return'
+    :trainingOrder==='protect'&&squadron.protectRadius===undefined?hasRoute?'Draw Protect ring':'Tap the pass'
     :isBomber?`Bomb · ${squadron.bombingTargets?.length??0} / 3`
     :strikeTarget?`Strike · ${strikeTarget.name??strikeTarget.kind.toUpperCase()}`
     :squadron.protectRadius!==undefined?`Protect · ${squadron.protectRadius.toFixed(1)} units`
@@ -168,7 +169,7 @@ export function CommandShelf({
           {editingReturn?<PlaneTakeoff/>:<PlaneLanding/>}
           <span>{editingReturn?'Outbound':'Return'}</span>
         </button>:null}
-        {isFighter&&!editingReturn&&trainingOrder!=='strike'?<select className="planning-escort" aria-label="Escort flight" value={squadron.protectedTargetId??''} onChange={event=>onProtectFlight?.(event.target.value)}>
+        {isFighter&&!editingReturn&&(!trainingOrder||trainingOrder==='escort')?<select className="planning-escort" aria-label="Escort flight" value={squadron.protectedTargetId??''} onChange={event=>onProtectFlight?.(event.target.value)}>
           <option value="" disabled>Escort</option>
           {eligibleEscorts.map(flight=><option key={flight.id} value={flight.id}>{flight.callsign}</option>)}
           {!eligibleEscorts.length?<option disabled>Confirm another flight first</option>:null}
