@@ -3,7 +3,7 @@ import { samStatusAt } from './airDefense'
 import { enemyBaseFor } from './data'
 import {calculateFighterSidePower,createFighterEngagementRecord,evaluateFighterNumericalAdvantage,evaluateFighterPositionalAdvantage,FIGHTER_CAP_DEFENSE_DELTA,FIGHTER_OPENING_MISSILE_DAMAGE,FIGHTER_OPENING_MISSILE_HIT_PROBABILITY,FIGHTER_PATROL_ATTACK_DELTA,FIGHTER_PATROL_EXPOSURE_DELTA,FIGHTER_POSITIONAL_HIT_MODIFIERS,FIGHTER_SUSTAINED_GUN_HIT_PROBABILITY,resolveFighterHitProbability,selectFighterOpeningAttacker} from './combat'
 import type { ActiveDogfightPresentation, Asset, BehaviorInterval, CombatEvent, CombatExchange, CombatProbabilityRecord, CombatSequence, ContactInterval, ContactObservation, DebugScenario, DefenseCue, EnemyFlight, FighterPositionalAssessment, FlightMode, FormationAttrition, FormationRecoveryOutcome, IntelLevel, IntelReport, InterceptPlan, MatchState, Point, ReinforcementCall, ReinforcementType, Role, RoundResult, SimulationCommand, Squadron, TerrainMap, ThreatAlert, UnitFrame, WeaponEffect, WeaponKind } from './types'
-import { intersectMovementWithWorld, mergeBoundarySegments, MAPPED_AREA_RADIUS } from './world'
+import { flightMovementBounds, intersectMovementWithWorld, mergeBoundarySegments, MAPPED_AREA_RADIUS } from './world'
 import { deriveLogisticsIncome, settleLogisticsIncome } from './economy'
 import { applyRecoveryOutcomesToBasing, formationField, isOperationalAirfield, nearestReachableAlternate, normalizeFormationBasing, recoveryPath, setAirfieldOperational, transitDestination } from './forwardBasing'
 import { fighterIsResponsibleFor, mayContinueMissionPursuit, nearestResponsibleContact, preferredObjectiveThreat } from './missionResponsibility'
@@ -467,6 +467,7 @@ function activeDogfightPresentation(engagement:ActiveEngagement):ActiveDogfightP
 
 function* simulateRoundTicks(input:MatchState, recordOpponentView:boolean):Generator<RoundResult,RoundResult,SimulationCommand[]>{
   const state=prepareCpuRound(input)
+  const movementBounds=flightMovementBounds(state.world)
   const normalizedPlayerAssets=normalizeFormationBasing(state.squadrons,moveAaa(state.playerAssets,state.aaaMove));const simulationState={...state,playerAssets:normalizedPlayerAssets};const base=playerBase(simulationState); const enemyBase=state.enemyAssets.find(asset=>asset.kind==='base')?.position??enemyBaseFor(state.world); const assets=structuredClone(normalizeFormationBasing(state.cpu?.formations??[],state.enemyAssets)); let playerAssets=structuredClone(normalizedPlayerAssets); const squadrons=structuredClone(state.squadrons); const flights=enemyFlights(simulationState);const cpuActive=isCampaign(state)&&!!state.cpu;
   const friendlyTerrain=terrainKnownWithin(state.world.terrain,state.mappedAreas,2.65,friendlyTerritoryForAssets(state.world.friendlyTerritory,playerAssets))
   const hostileTerrain=terrainKnownWithin(state.world.terrain,state.cpu?.mappedAreas??[],2.65,friendlyTerritoryForAssets({center:[...enemyBase],radius:4.5},assets))
@@ -488,7 +489,7 @@ function* simulateRoundTicks(input:MatchState, recordOpponentView:boolean):Gener
     const needsReturnLeg = !transitDestination(squadron,route,intended) &&
       (Boolean(squadron.recoveryWaypoints?.length) || squadron.mission === 'base-strike' || squadron.mission === 'bomb' || distance(route.at(-1)!, intended.position) > .03)
     const plannedReturnStart = ordered && route.length >= 2 && needsReturnLeg ? route.length : undefined
-    const loopStart=patrolLoopStart(squadron,route,state.world.bounds)
+    const loopStart=patrolLoopStart(squadron,route,movementBounds)
     if (plannedReturnStart !== undefined) {
       route.push(...recoveryPath(route.at(-1)!, intended.position, squadron.recoveryWaypoints).slice(1))
     } else if (ordered && route.length && (squadron.mission === 'base-strike' || squadron.mission === 'bomb' || distance(route.at(-1)!, intended.position) > .03)) {
@@ -621,7 +622,7 @@ function* simulateRoundTicks(input:MatchState, recordOpponentView:boolean):Gener
       const interceptSpeed=u.mode==='intercepting'?u.intercept?.speed:undefined
       const step=(interceptSpeed??flightSpeedFor(u.source))*TICK_SECONDS
       const next=point(u.position,destination,step)
-      const edgeHit=intersectMovementWithWorld(u.position,next,state.world.bounds)
+      const edgeHit=intersectMovementWithWorld(u.position,next,movementBounds)
       const movementPoint=edgeHit?.point??next
       const fuelUsed=segmentFuelCost(u.position,movementPoint,state.world.terrain)
       if((u.friendly||cpuActive)&&u.mode!=='recovering'){

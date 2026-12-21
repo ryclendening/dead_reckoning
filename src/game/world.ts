@@ -61,6 +61,16 @@ export function deriveKnownEnvelope(world:CampaignWorld,mappedAreas:Point[],_bou
 
 export const derivePlanningEnvelope=(known:WorldBounds,margin=4):WorldBounds=>({minX:known.minX-margin,maxX:known.maxX+margin,minZ:known.minZ-margin,maxZ:known.maxZ+margin})
 
+/** Every leg between legal planning points must fit inside the movement boundary. */
+export function flightMovementBounds({bounds, presentationBounds}:CampaignWorld):WorldBounds{
+  return {
+    minX:Math.min(bounds.minX,presentationBounds.minX),
+    maxX:Math.max(bounds.maxX,presentationBounds.maxX),
+    minZ:Math.min(bounds.minZ,presentationBounds.minZ),
+    maxZ:Math.max(bounds.maxZ,presentationBounds.maxZ),
+  }
+}
+
 export interface MovementIntersection{point:Point;edge:WorldEdge;t:number}
 export function intersectMovementWithWorld(from:Point,to:Point,bounds:WorldBounds):MovementIntersection|undefined{
   if(!contains(bounds,from)||contains(bounds,to))return undefined
