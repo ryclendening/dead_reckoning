@@ -919,7 +919,27 @@
   font: inherit;
   cursor: pointer;
 }
-.site-readout .site-upgrade-action { color: var(--site-readout-accent); }
+.site-readout .site-upgrade-action {
+  min-height: 36px;
+  padding-inline: 9px;
+  border: 1px solid color-mix(in srgb, var(--site-readout-accent) 55%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--site-readout-accent) 14%, #101b1c);
+  color: var(--site-readout-accent);
+  font-weight: 800;
+  letter-spacing: .03em;
+  box-shadow: inset 0 1px #ffffff12, 0 1px 3px #0005;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+.site-readout .site-upgrade-action:hover {
+  border-color: var(--site-readout-accent);
+  background: color-mix(in srgb, var(--site-readout-accent) 24%, #101b1c);
+}
+.site-readout .site-upgrade-action:active { transform: translateY(1px); }
+.site-readout .site-upgrade-action:focus-visible {
+  outline: 2px solid var(--readout);
+  outline-offset: 2px;
+}
 .site-readout-dismiss { display: grid; place-items: center; }
 .site-readout-dismiss svg { width: 16px; height: 16px; }
 
