@@ -341,7 +341,7 @@ This log keeps only current net changes. Superseded intermediate states belong i
 
 ### 2026-12-21
 
-- Resupply aircraft counts now open the left-side formation list used in Plan. Selecting a formation keeps the service card and repair actions in the Resupply bar; repair availability stays marked in the list.
+- Resupply aircraft counts now open the left-side formation list used in Plan. The list is larger in both phases, and selecting a formation keeps the service card and repair actions in the Resupply bar; repair availability stays marked in the list. The formation upgrade action is a labeled button styled with the same clear button treatment as ground site upgrades.
 
 - Added a blue border and link symbol to radar-supported SAM and AAA map markers while Defense is on. Restored territory borders behind an independent toggle that starts on.
 
