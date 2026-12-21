@@ -7,12 +7,15 @@ import { FIXED_ASSET_OBSERVATION_RANGE, RECON_GROUND_OBSERVATION_RANGE } from '.
 
 type PlayPhase = 'deploy' | 'plan' | 'execute' | 'debrief' | 'adapt'
 
+const defenseCoverageTip: [string, string] = ['Defense coverage', 'Defense shows the green perimeter of your combined SAM and AAA engagement areas. Select a defense site to see its local weapon range in amber or its radar scan in blue. Dashed blue lines show radar links.']
+
 const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?: string }> = {
   deploy: {
     title: 'Deployment',
     tips: [
       ['Place your sites', 'Tap a highlighted hex to place the selected site. The next unplaced site is selected automatically. Drag to pan. You can move any site until you start planning.'],
       ['Radar coverage', RADAR_PLACEMENT_HELP],
+      ['Read the rings', 'Green outlines the combined weapon coverage. Amber marks each weapon’s local range, and dashed blue marks radar scan.'],
     ],
     online: 'Planning starts after both players lock their deployments.',
   },
@@ -23,6 +26,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
       ['Fighter orders', 'Plot a patrol on the map. For Protect, click the last waypoint, then click the ring edge. On a touch screen, drag from the last waypoint and release at the edge. Use the P marker to resize an existing ring. Drag open map space to pan. Select a friendly airfield for Transit or use Escort for a flight with a confirmed order.'],
       ['Hunting and patrol time', 'The solid Protect ring marks the area to hold. Forward Patrol follows the arrows and can chase visible contacts beyond the shaded radar band. Radar-only tracks must be inside the band. Fighters repeat the patrol until they need the remaining fuel to land. Escorts also leave when the flight they’re protecting turns back.'],
       ['Inspect a site', 'Tap a site to see HP and status. A recovered Survey Pod flight reveals the site’s range ring, dated to the round it was surveyed.'],
+      defenseCoverageTip,
       ['Move AAA', 'From round two, select an operational AAA battery and choose Move AAA. Each side can make one free move per plan. Pick a hex within two map units or around another operational forward airfield. Tap a runway or use Airfields to center it. The move locks with flight orders. Enemy AAA reports show the last confirmed position.'],
       ['Earn cash', 'Objectives shows the one-time payouts for destroying enemy defenses and recovering evidence of an upgrade.'],
       ['Ground targets', 'Tap a confirmed enemy site to finish a fighter’s approach as Ground Strike. Drag S inside the marked release circle to adjust. Bombers take up to three targets in tap order. Tap a selected site again to remove it.'],
@@ -38,6 +42,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
     tips: [
       ['Follow the action', 'Select a flight to track it. Free look lets you pan the map. Use 1× or 2× to change playback speed.'],
       ['Read contacts', 'Radar can show a track before its aircraft type is identified. Newly spotted ground sites appear while an aircraft can observe them.'],
+      defenseCoverageTip,
       ['Read the opening position', 'A green aircraft outline marks an advantageous entry into the dogfight. A dashed red outline marks a disadvantaged entry. The outlines stay visible through the fight.'],
       ['Watch for recovery', 'Passive recon turns back when it sees an enemy fighter or comes under ground fire. Flights must land to bring their new intelligence home.'],
     ],
@@ -53,6 +58,8 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
     title: 'Resupply',
     tips: [
       ['Purchase and build', 'In Buy, select an offer for details. In Upgrades, choose an airfield, defense site, or formation. Each can install one of its two branches. This round shows your purchases. To build, pick a site in Ground, tap a marked hex, then select Confirm build.'],
+      defenseCoverageTip,
+      ['Preview a defense site', 'The dashed green perimeter shows combined weapon coverage if you build at the previewed hex.'],
       ['Check repairs', 'Tap an airfield’s aircraft count to open its formation fan. An amber dot marks a field with repairs available. Select a marked formation to see its repair offer. Ground site damage persists. SAM missiles replenish each round.'],
       ['Prepare to launch', 'You can plan the next round even with no aircraft. A forward base holds up to two formations.'],
     ],

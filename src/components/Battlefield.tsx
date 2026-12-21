@@ -11,11 +11,12 @@ import { FighterAirframe } from './FighterAirframe'
 import { WeaponEffectVisual } from './WeaponEffectVisual'
 import { GroundDamageEffect, GroundScorch } from './GroundDamageEffect'
 import { groundDamageAt } from './groundDamagePresentation'
+import { circleUnionPaths } from './circleUnion'
 import { DogfightWake } from './DogfightWake'
 import { TerrainRelief, useTerrainRelief } from './TerrainRelief'
 import { aircraftCardData, assetCardData, flightActivityLabel, usesCompactUnitCards } from '../game/unitCards'
 import { samStatusForPhase, SAM_MISSILES_PER_ROUND } from '../game/airDefense'
-import { defenseProfile, effectiveDefenseProfile, isOperationalSite, radarRange, type EffectiveDefenseProfile } from '../game/equipmentRules'
+import { defenseProfile, effectiveDefenseProfile, isOperationalSite, radarRange, type CoverageCircle, type EffectiveDefenseProfile } from '../game/equipmentRules'
 import { formatDefenseRange } from './DefenseSiteDetails'
 import { createContext, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber'
@@ -263,20 +264,13 @@ function Ring({radius,color,opacity=.32,dashSize=.18,gapSize=.12,lineWidth=1,das
 
 function TerritoryOverlay({territory,showFobPlacementReach=false}:{territory:FriendlyTerritory;showFobPlacementReach?:boolean}){
   const regions=useMemo(()=>territoryRegions(territory),[territory])
-  const outlines=useMemo(()=>regions.flatMap((region,regionIndex)=>{
-    const sampleCount=96
-    const points=Array.from({length:sampleCount},(_,sample)=>{const angle=sample/sampleCount*Math.PI*2;return [region.center[0]+Math.cos(angle)*region.radius,region.center[1]+Math.sin(angle)*region.radius] as Point})
-    const visible=points.map(point=>regions.every((other,otherIndex)=>otherIndex===regionIndex||Math.hypot(point[0]-other.center[0],point[1]-other.center[1])>other.radius+.035))
-    const lines:Point[][]=[];let current:Point[]=[]
-    for(let sample=0;sample<=sampleCount;sample++){const index=sample%sampleCount;if(visible[index])current.push(points[index]);else if(current.length>1){lines.push(current);current=[]}}
-    if(current.length>1)lines.push(current)
-    return lines.map(points=>({points,kind:region.kind}))
-  }),[regions])
+  const forwardRegions=useMemo(()=>regions.filter(region=>region.kind==='fob'),[regions])
+  const outlines=useMemo(()=>circleUnionPaths(forwardRegions.map(({center,radius})=>({position:center,radius}))),[forwardRegions])
   return <group renderOrder={6}>
     {showFobPlacementReach?regions.map(region=><group key={`${region.id}-fob-placement-reach`} position={to3(region.center,0)}><Ring radius={region.radius+FOB_PLACEMENT_MAX_TERRITORY_GAP} color="#f1c65b" opacity={.68} dashSize={.3} gapSize={.2} lineWidth={1.5}/></group>):null}
-    {regions.map(region=><mesh key={`${region.id}-territory`} position={to3(region.center,.102)} rotation={[-Math.PI/2,0,0]}><circleGeometry args={[region.radius,64]}/><meshBasicMaterial color={region.kind==='fob'?'#7bdc9b':'#55d6df'} transparent opacity={region.kind==='fob'?.1:.14} depthTest={false} depthWrite={false}/></mesh>)}
-    {outlines.map((line,index)=><group key={`territory-outline-${index}`}><Line points={line.points.map(point=>to3(point,.112))} color="#101611" transparent opacity={.92} dashed={line.kind==='fob'} dashSize={.24} gapSize={.12} lineWidth={4} depthTest={false}/><Line points={line.points.map(point=>to3(point,.118))} color={line.kind==='fob'?'#9ee6a8':'#f1c65b'} transparent opacity={1} dashed={line.kind==='fob'} dashSize={.24} gapSize={.12} lineWidth={2.5} depthTest={false}/></group>)}
-    {regions.map(region=><Text key={`${region.id}-territory-label`} position={to3([region.center[0],region.center[1]-region.radius*.68],.14)} rotation={[-Math.PI/2,0,0]} fontSize={.21} color={region.kind==='fob'?'#b8f2bf':'#ffe08a'} anchorX="center" outlineWidth={.025} outlineColor="#101611">{region.kind==='fob'?'FOB INFLUENCE':'HOME TERRITORY'}</Text>)}
+    {forwardRegions.map(region=><mesh key={region.id} position={to3(region.center,.102)} rotation={[-Math.PI/2,0,0]} raycast={ignoreRaycast}><circleGeometry args={[region.radius,64]}/><meshBasicMaterial color="#7bdc9b" transparent opacity={.1} depthTest={false} depthWrite={false}/></mesh>)}
+    {outlines.map((points,index)=><Line key={index} points={points.map(point=>to3(point,.118))} color="#b4c89e" transparent opacity={.8} dashed dashSize={.24} gapSize={.12} lineWidth={1.5} depthTest={false} depthWrite={false} raycast={ignoreRaycast}/>)}
+    {forwardRegions.map(region=><Text key={`${region.id}-label`} position={to3([region.center[0],region.center[1]-region.radius*.68],.14)} rotation={[-Math.PI/2,0,0]} fontSize={.21} color="#b8f2bf" anchorX="center" outlineWidth={.025} outlineColor="#101611" raycast={ignoreRaycast}>FOB INFLUENCE</Text>)}
   </group>
 }
 
@@ -284,38 +278,78 @@ function DefenseRangeLabel({radius,color,children}:{radius:number;color:string;c
   return <Text position={[0,.14,-radius-.22]} rotation={[-Math.PI/2,0,0]} fontSize={.19} color={color} outlineWidth={.015} outlineColor="#0b1816">{children}</Text>
 }
 
-function RadarCoverage({asset,samGuidance,samPreview}:{asset:Asset;samGuidance:boolean;samPreview:boolean}){
+function RadarCoverage({asset,preview}:{asset:Asset;preview:boolean}){
   const radius=radarRange(asset)
-  const guidesSam=samGuidance||samPreview
-  const color=guidesSam?'#a9efae':'#75cfff'
-  const label=samGuidance?'RADAR · SAM COVERAGE':samPreview?'RADAR · SAM PREVIEW':'RADAR DETECTION'
-  return <group position={to3(asset.position,.1)}>
-    <Ring radius={radius} color={color} opacity={.78} dashSize={.4} gapSize={.23} lineWidth={guidesSam?2:1.5}/>
+  const color='#75cfff'
+  const label=preview?'PREVIEW · RADAR SCAN':'RADAR SCAN'
+  return <group position={to3(asset.position,.1)} renderOrder={8}>
+    <Ring radius={radius} color={color} opacity={.85} dashSize={.4} gapSize={.23} lineWidth={1.5}/>
     <DefenseRangeLabel radius={radius} color={color}>{`${label} · ${formatDefenseRange(radius)}`}</DefenseRangeLabel>
   </group>
 }
 
-function RadarLinkLine({battery,radar,color}:{battery:Point;radar:Point;color:string}){
+function RadarLinkLine({battery,radar}:{battery:Point;radar:Point}){
   const [x,z]=battery,[radarX,radarZ]=radar
   const points=useMemo<[number,number,number][]>(()=>[[radarX,.2,radarZ],[x,.2,z]],[x,z,radarX,radarZ])
-  return <Line points={points} color={color} transparent opacity={.65} dashed dashSize={.18} gapSize={.12} depthTest={false}/>
+  return <Line points={points} color="#75cfff" transparent opacity={.65} dashed dashSize={.18} gapSize={.12} depthTest={false} depthWrite={false} raycast={ignoreRaycast}/>
 }
 
-function BatteryCoverage({asset,profile,preview=false}:{asset:Asset;profile:EffectiveDefenseProfile;preview?:boolean}){
-  const {range,baseRange}=profile
-  const linked=profile.radarLinks.length>0
-  const color=linked?'#a9efae':'#f1c878'
-  const description=asset.kind==='sam'? `SAM LOCAL · ${formatDefenseRange(range)}`
-    : linked? `AAA · ${formatDefenseRange(baseRange)} → ${formatDefenseRange(range)} · RADAR LINKED`
-    : `AAA LOCAL · ${formatDefenseRange(range)}`
-  const label=`${preview?'PREVIEW · ':''}${description}`
+function LocalWeaponRange({asset,profile,preview}:{asset:Asset;profile:EffectiveDefenseProfile;preview:boolean}){
+  const color='#f1c878'
+  const local=`${asset.kind.toUpperCase()} LOCAL · ${formatDefenseRange(profile.baseRange)}`
+  const boost=asset.kind==='aaa'&&profile.range>profile.baseRange?` → ${formatDefenseRange(profile.range)} LINKED`:''
+  return <group position={to3(asset.position,.12)} renderOrder={8}>
+    <Ring radius={profile.baseRange} color={color} opacity={.8} dashSize={.12} gapSize={.1} lineWidth={1.5}/>
+    <DefenseRangeLabel radius={profile.baseRange} color={color}>{`${preview?'PREVIEW · ':''}${local}${boost}`}</DefenseRangeLabel>
+  </group>
+}
+
+const WeaponCoveragePerimeter=memo(function WeaponCoveragePerimeter({circles,preview}:{circles:CoverageCircle[];preview:boolean}){
   return <>
-    <group position={to3(asset.position,.12)}><Ring radius={range} color={color} opacity={.68} dashed={false} lineWidth={1.5}/>
-      <DefenseRangeLabel radius={range} color={color}>{label}</DefenseRangeLabel>
+    {circleUnionPaths(circles).map((points,index)=>{
+      const path=points.map(point=>to3(point,.132))
+      return <group key={index} renderOrder={7}>
+        <Line points={path} color="#101b16" transparent opacity={.84} lineWidth={4} dashed={preview} dashSize={.25} gapSize={.14} depthTest={false} depthWrite={false} raycast={ignoreRaycast}/>
+        <Line points={path} color="#a9efae" transparent opacity={.95} lineWidth={2} dashed={preview} dashSize={.25} gapSize={.14} depthTest={false} depthWrite={false} raycast={ignoreRaycast}/>
+      </group>
+    })}
+  </>
+}, (previous,next)=>previous.preview===next.preview && previous.circles.length===next.circles.length &&
+  previous.circles.every(({position,radius},index)=>{
+    const other=next.circles[index]
+    return radius===other.radius && position[0]===other.position[0] && position[1]===other.position[1]
+  }))
+
+function FriendlyDefenseCoverage({sites,preview,focusedId,movedId,deploying,overview}:{
+  sites:Asset[];preview?:Asset;focusedId?:string;movedId?:string;deploying:boolean;overview:boolean
+}){
+  // A proposed radar can change the engagement areas of already built weapons.
+  const layout=preview?[...sites,preview]:sites
+  const radars=layout.filter(site=>site.kind==='radar'&&isOperationalSite(site))
+  const batteries=layout.flatMap(asset=>{
+    const profile=effectiveDefenseProfile(asset,layout)
+    return profile?[{asset,profile}]:[]
+  })
+  const hasDetail=(id:string)=>deploying||id===focusedId||id===movedId||id===preview?.id
+  const detailedBatteries=batteries.filter(({asset})=>hasDetail(asset.id))
+  const links=batteries.flatMap(({asset,profile})=>profile.radarLinks
+    .filter(radar=>hasDetail(asset.id)||hasDetail(radar.id))
+    .map(radar=>({asset,radar})))
+  const linkedRadarIds=new Set(links.map(({radar})=>radar.id))
+  const perimeterBatteries=overview||preview?batteries:[]
+  return <>
+    <WeaponCoveragePerimeter circles={perimeterBatteries.flatMap(({profile})=>profile.coverage)} preview={Boolean(preview)}/>
+    <group renderOrder={8}>
+      {radars.filter(radar=>hasDetail(radar.id)||linkedRadarIds.has(radar.id)).map(radar=>
+        <RadarCoverage key={radar.id} asset={radar} preview={radar.id===preview?.id}/>)}
+      {detailedBatteries.map(({asset,profile})=>
+        <LocalWeaponRange key={asset.id} asset={asset} profile={profile} preview={asset.id===preview?.id}/>)}
+      {links.map(({asset,radar})=>
+        <RadarLinkLine key={`${asset.id}:${radar.id}`} battery={asset.position} radar={radar.position}/>)}
     </group>
-    {profile.radarLinks.map(radar=><RadarLinkLine key={radar.id} battery={asset.position} radar={radar.position} color={color}/>)}
   </>
 }
+
 function SurveyedCoverage({asset}:{asset:Asset}){
   const survey=coverageSurveyFor(asset)
   if(!survey)return null
@@ -768,21 +802,9 @@ function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,map
     : displayedPlayerAssets
   const constructionPoint=construction?.placement??constructionHover
   const defenseConstruction=construction?.kind==='sam'||construction?.kind==='aaa'||construction?.kind==='radar'
-  const previewBattery:Asset|undefined=constructionPoint&&construction&&defenseConstruction&&construction.isValid(constructionPoint)
+  const previewDefenseSite:Asset|undefined=constructionPoint&&construction&&defenseConstruction&&construction.isValid(constructionPoint)
     ? {id:'construction-preview',kind:construction.kind,position:constructionPoint,health:100,maxHealth:100,intel:'confirmed',confidence:100,hidden:false,struck:false}:undefined
-  const previewDefense=previewBattery?effectiveDefenseProfile(previewBattery,friendlyDefenseSites):undefined
-  const previewSamRadars=previewBattery?.kind==='sam'?previewDefense?.radarLinks??[]:[]
   const selectedDefenseId=phase==='adapt'?economySelectionId:selectedAssetId
-  const friendlyProfiles=friendlyDefenseSites.map(asset=>({asset,profile:effectiveDefenseProfile(asset,friendlyDefenseSites)}))
-  const samRadarIds=new Set(friendlyProfiles.flatMap(({asset,profile})=>asset.kind==='sam'?profile?.radarLinks.map(radar=>radar.id)??[]:[]))
-  const selectedRadars=friendlyProfiles.find(({asset})=>asset.id===selectedDefenseId)?.profile?.radarLinks??[]
-  const defenseOverlays=phase==='debrief'?[]:friendlyProfiles.map(({asset,profile})=>{
-    const samPreview=previewSamRadars.some(radar=>radar.id===asset.id)
-    const show=showDefenseCoverage||phase==='deploy'||asset.id===selectedDefenseId||asset.id===aaaMovedId||samPreview||selectedRadars.some(radar=>radar.id===asset.id)
-    if(!show)return null
-    if(profile)return <BatteryCoverage key={asset.id} asset={asset} profile={profile}/>
-    return asset.kind==='radar'&&isOperationalSite(asset)?<RadarCoverage key={asset.id} asset={asset} samGuidance={samRadarIds.has(asset.id)} samPreview={samPreview}/>:null
-  })
   const inspectedEnemyDefense=phase==='deploy'||phase==='debrief'?undefined:displayedEnemyAssets.find(asset=>asset.id===selectedDefenseId)
   const selectFriendlyAsset=(asset:Asset)=>{
     const airfield=asset.kind==='base'||asset.kind==='fob'
@@ -888,10 +910,9 @@ function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,map
     {aaaOrigin?<group position={to3(aaaOrigin,.17)}>
       <Ring radius={.54} color="#a9eee9" opacity={.48} dashed lineWidth={1.5}/>
     </group>:null}
-    {defenseOverlays}
+    {phase!=='debrief'?<FriendlyDefenseCoverage sites={friendlyDefenseSites} preview={previewDefenseSite} focusedId={selectedDefenseId}
+      movedId={aaaMovedId} deploying={phase==='deploy'} overview={showDefenseCoverage||phase==='deploy'}/>:null}
     {inspectedEnemyDefense?<SurveyedCoverage asset={inspectedEnemyDefense}/>:null}
-    {previewBattery?.kind==='radar'?<RadarCoverage asset={previewBattery} samGuidance={false} samPreview={false}/>:null}
-    {previewBattery&&previewDefense?<BatteryCoverage asset={previewBattery} profile={previewDefense} preview/>:null}
     {protectPreview?<ProtectArea center={protectPreview.center} radius={protectPreview.radius}/>:null}
     {searchZone && <group position={to3(searchZone.position,.12)}>
       <Ring radius={searchZone.radius} color="#ffbd58" opacity={1} dashed={false} lineWidth={3}/>
