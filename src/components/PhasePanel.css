@@ -828,6 +828,19 @@
   border-radius: 50%;
   background: #f0bb58;
 }
+.ground-site-mini-health {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 23px;
+  height: 3px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: #17211e;
+  box-shadow: 0 0 0 1px #09120f;
+}
+.ground-site-mini-health i { display: block; height: 100%; border-radius: inherit; background: var(--site-color); }
+.ground-site-label[data-critical="true"] .ground-site-mini-health i { background: #ff8a72; }
 .ground-site-label[data-critical="true"] .ground-site-damage-dot { background: #ff8a72; }
 
 .site-readout {

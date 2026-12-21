@@ -50,7 +50,7 @@ function overlaps(a: Box, b: Box, gap: number) {
 }
 
 export function GroundSiteLabels({ sites }: { sites: SiteLabel[] }) {
-  const [layout, setLayout] = useState({ compact: true, offsets: new Map<string, Offset>(), hidden: new Set<string>() })
+  const [layout, setLayout] = useState({ compact: true, zoomed: false, offsets: new Map<string, Offset>(), hidden: new Set<string>() })
   const lastLayout = useRef(layout)
   const position = useRef(new Vector3())
 
@@ -78,6 +78,7 @@ export function GroundSiteLabels({ sites }: { sites: SiteLabel[] }) {
     const previous = lastLayout.current
     const gap = previous.compact ? 9 : 4
     const wide = camera instanceof OrthographicCamera && camera.zoom < (previous.compact ? 20 : 18)
+    const zoomed = camera instanceof OrthographicCamera && !wide
     // Keep a consistent marker style at overview scale and whenever labels crowd one another.
     const compact = wide || anchors.some((anchor, index) => badges.some(badge => overlaps(anchor.full, badge, gap))
       || anchors.some((other, otherIndex) => index < otherIndex && overlaps(anchor.full, other.full, gap)))
@@ -103,20 +104,20 @@ export function GroundSiteLabels({ sites }: { sites: SiteLabel[] }) {
       }
     }
 
-    if (compact !== previous.compact || offsets.size !== previous.offsets.size
+    if (compact !== previous.compact || zoomed !== previous.zoomed || offsets.size !== previous.offsets.size
       || [...offsets].some(([id, offset]) => previous.offsets.get(id) !== offset)
       || hidden.size !== previous.hidden.size || [...hidden].some(id => !previous.hidden.has(id))) {
-      const next = { compact, offsets, hidden }
+      const next = { compact, zoomed, offsets, hidden }
       lastLayout.current = next
       setLayout(next)
     }
   })
 
   return <>{sites.filter(site => !layout.hidden.has(site.asset.id)).map(site => <GroundSiteLabel key={site.asset.id} {...site}
-    compact={layout.compact} offset={layout.offsets.get(site.asset.id) ?? CENTER}/>)}</>
+    compact={layout.compact} zoomed={layout.zoomed} offset={layout.offsets.get(site.asset.id) ?? CENTER}/>)}</>
 }
 
-function GroundSiteLabel({ asset, data, color, selected, assigned, action, strikeTip, belowBadge, onSelect, compact, offset, slide }: SiteLabel & { compact: boolean; offset: Offset }) {
+function GroundSiteLabel({ asset, data, color, selected, assigned, action, strikeTip, belowBadge, onSelect, compact, zoomed, offset, slide }: SiteLabel & { compact: boolean; zoomed: boolean; offset: Offset }) {
   const [x, y] = offset
   const labelY = belowAircraftBadge({ asset, belowBadge }) ? 16 : -7
   const Icon = siteIcons[asset.kind]
@@ -140,7 +141,8 @@ function GroundSiteLabel({ asset, data, color, selected, assigned, action, strik
         onClick={event => { event.stopPropagation(); onSelect() }}>
         {compact ? <>
           <Icon aria-hidden="true"/>
-          {fraction < 1 ? <span className="ground-site-damage-dot" aria-hidden="true"/> : null}
+          {zoomed ? <span className="ground-site-mini-health" aria-hidden="true"><i style={{ width: `${fraction * 100}%` }}/></span>
+            : fraction < 1 ? <span className="ground-site-damage-dot" aria-hidden="true"/> : null}
         </> : <>
           <span className="ground-site-heading"><b>{label}</b><span>{health} HP</span></span>
           <span className="ground-site-health" aria-hidden="true"><i style={{ width: `${fraction * 100}%` }}/></span>
