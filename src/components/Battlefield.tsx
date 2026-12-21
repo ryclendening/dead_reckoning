@@ -37,7 +37,7 @@ import { MAX_RECOVERY_WAYPOINTS, nearbyRecoveryFob, recoveryPath, transitDestina
 import type { ActiveDogfightPresentation, Asset, BoundarySegment, CombatEvent, CombatSequence, ConstructibleAssetKind, EnemyFlight, FriendlyTerritory, Phase, Point, ReinforcementCall, RoundResult, Squadron, TerrainMap, UnitFrame, UnitTrack, WorldBounds } from '../game/types'
 import { advanceFrameClock, createFrameClock, type FrameClock } from '../game/frameClock'
 import { identifiedAircraftType } from '../game/contactTracks'
-import { groundAttackProfile } from '../game/strikeRules'
+import { groundAttackDamage, groundAttackProfile } from '../game/strikeRules'
 import { aircraftModel, aircraftSilhouetteAtScale, reinforcementSilhouetteMaterial } from './aircraftModels'
 import { groundSiteMaterial, radarBase, radarPanel, runwayHeading, runwayModels, samModel } from './groundModels'
 import type { MapObservation } from '../game/fog'
@@ -915,9 +915,22 @@ function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,map
       const bombIndex=assignedBombingTargets.findIndex(item=>item.asset.id===asset.id)
       const strikeAssigned=enemy&&asset.id===assignedStrike?.id
       const targeting=enemy&&selectingGroundTarget&&asset.intel==='confirmed'
-      const action=strikeAssigned?'Strike set':bombIndex>=0?`Bomb ${bombIndex+1}`:targeting?selected.role==='bomber'?'Bomb':'Strike':undefined
+      const fighterStrikeTarget=selected.role==='fighter'&&selected.strikeTargetId===asset.id
+      const bomberStrikeIndex=(selected.bombingTargets??[]).findIndex(item=>item.targetId===asset.id)
+      const isStrikePreviewTarget=enemy&&asset.intel==='confirmed'&&asset.health>0
+        &&(targeting||fighterStrikeTarget||bomberStrikeIndex>=0)
+        &&(selected.role==='fighter'||selected.role==='bomber')
+      const rawStrikeDamage=isStrikePreviewTarget?groundAttackDamage(selected,asset.kind):undefined
+      const strikePreview=rawStrikeDamage===undefined?undefined:{
+        damage:Math.min(Math.round(asset.health),rawStrikeDamage),
+        health:Math.round(asset.health),
+        wouldDestroy:rawStrikeDamage>=asset.health,
+        weapon:selected.role==='bomber'?'BOMB':'MISSILE',
+      }
+      const assignedToSelected=fighterStrikeTarget||bomberStrikeIndex>=0
+      const action=assignedToSelected?`${selected.role==='bomber'?`Bomb ${Math.max(1,bomberStrikeIndex+1)}`:'Strike'} · est. ${strikePreview?.damage??0} HP`:strikeAssigned?'Strike set':bombIndex>=0?`Bomb ${bombIndex+1}`:targeting?selected.role==='bomber'?'Bomb · hold for estimate':'Strike · hold for estimate':undefined
       return [{
-        asset, data, action,
+        asset, data, action, strikePreview,
         color:enemy?asset.intel==='confirmed'?hostile:amber:friendly,
         selected:asset.id===selectedAssetId||phase==='deploy'&&asset.id===placementId,
         assigned:strikeAssigned||bombIndex>=0,

@@ -338,6 +338,10 @@ Available fixtures:
 
 This log keeps only current net changes. Superseded intermediate states belong in git history.
 
+### 2026-12-21
+
+- During Plan, holding a confirmed enemy ground target while assigning a fighter Ground Strike or bomber Bomb shows estimated damage at current formation condition, projected remaining target HP, and whether the target would be destroyed. Assigned target labels also show the estimate. Losses before release can reduce fighter damage; the preview is not a guaranteed final outcome.
+
 ### 2026-12-20
 
 - Gave phone Debrief controls a dedicated row below the totals and combined the expanded report into one scrolling area.

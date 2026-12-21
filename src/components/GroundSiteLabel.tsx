@@ -2,7 +2,7 @@ import { AaaSlide } from './AaaSlide'
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { Crosshair, Flag, Plane, Radar, Shield, Target } from 'lucide-react'
-import { useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { OrthographicCamera, Vector3 } from 'three'
 import type { Asset } from '../game/types'
 import type { UnitCardData } from '../game/unitCards'
@@ -20,6 +20,7 @@ interface SiteLabel {
   selected: boolean
   assigned: boolean
   action?: string
+  strikePreview?: { damage: number; health: number; wouldDestroy: boolean; weapon: string }
   belowBadge: boolean
   slide?: boolean
   onSelect: () => void
@@ -115,15 +116,43 @@ export function GroundSiteLabels({ sites }: { sites: SiteLabel[] }) {
     compact={layout.compact} offset={layout.offsets.get(site.asset.id) ?? CENTER}/>)}</>
 }
 
-function GroundSiteLabel({ asset, data, color, selected, assigned, action, belowBadge, onSelect, compact, offset, slide }: SiteLabel & { compact: boolean; offset: Offset }) {
+function GroundSiteLabel({ asset, data, color, selected, assigned, action, strikePreview, belowBadge, onSelect, compact, offset, slide }: SiteLabel & { compact: boolean; offset: Offset }) {
   const [x, y] = offset
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const holdTimer = useRef<number | undefined>(undefined)
+  const hideTimer = useRef<number | undefined>(undefined)
+  const suppressClick = useRef(false)
   const labelY = belowAircraftBadge({ asset, belowBadge }) ? 16 : -7
   const Icon = siteIcons[asset.kind]
   const health = Math.round(data.health)
   const fraction = Math.max(0, Math.min(1, data.health / Math.max(1, data.maxHealth)))
   const label = asset.name ?? siteNames[asset.kind]
-  const description = `${data.title}, ${health} of ${data.maxHealth} HP${action ? `, ${action}` : ''}`
+  const description = `${data.title}, ${health} of ${data.maxHealth} HP${action ? `, ${action}` : ''}${strikePreview ? ', hold for strike damage estimate' : ''}`
   const anchor = labelAnchor({ asset, belowBadge })
+  useEffect(() => () => {
+    if (holdTimer.current !== undefined) window.clearTimeout(holdTimer.current)
+    if (hideTimer.current !== undefined) window.clearTimeout(hideTimer.current)
+  }, [])
+  const startPreviewHold = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    if (!strikePreview) return
+    if (hideTimer.current !== undefined) window.clearTimeout(hideTimer.current)
+    suppressClick.current = false
+    holdTimer.current = window.setTimeout(() => {
+      suppressClick.current = true
+      setPreviewOpen(true)
+    }, 450)
+  }
+  const endPreviewHold = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    if (holdTimer.current !== undefined) window.clearTimeout(holdTimer.current)
+    holdTimer.current = undefined
+    if (suppressClick.current) hideTimer.current = window.setTimeout(() => setPreviewOpen(false), 2600)
+  }
+  const cancelPreviewHold = () => {
+    if (holdTimer.current !== undefined) window.clearTimeout(holdTimer.current)
+    holdTimer.current = undefined
+  }
   const marker = <Html center position={slide ? [0, anchor[1], 0] : anchor}
     zIndexRange={selected ? [6, 6] : [5, 5]} style={{ pointerEvents: 'none' }}>
     <div className="ground-site-marker" style={{ transform: `translate(${x}px, ${labelY + y}px)` }}>
@@ -135,8 +164,15 @@ function GroundSiteLabel({ asset, data, color, selected, assigned, action, below
         data-selected={selected} data-assigned={assigned} aria-pressed={selected || assigned}
         data-compact={compact} data-critical={fraction <= .3}
         style={{ '--site-color': color } as CSSProperties} aria-label={description} title={description}
-        onPointerDown={event => event.stopPropagation()}
-        onClick={event => { event.stopPropagation(); onSelect() }}>
+        onPointerDown={startPreviewHold}
+        onPointerUp={endPreviewHold}
+        onPointerCancel={cancelPreviewHold}
+        onPointerLeave={cancelPreviewHold}
+        onClick={event => {
+          event.stopPropagation()
+          if (suppressClick.current) { suppressClick.current = false; return }
+          onSelect()
+        }}>
         {compact ? <>
           <Icon aria-hidden="true"/>
           {fraction < 1 ? <span className="ground-site-damage-dot" aria-hidden="true"/> : null}
@@ -146,6 +182,13 @@ function GroundSiteLabel({ asset, data, color, selected, assigned, action, below
           {action ? <span className="ground-site-action">{action}</span> : null}
         </>}
       </button>
+      {previewOpen && strikePreview ? <div className="ground-strike-preview" role="status">
+        <b>{strikePreview.weapon} · {strikePreview.damage} HP estimated</b>
+        <span>{strikePreview.wouldDestroy ? 'Would destroy at current strength' : `${Math.max(0, strikePreview.health - strikePreview.damage)} HP expected to remain`}</span>
+        <small>{strikePreview.weapon === 'MISSILE' || asset.kind === 'base'
+          ? 'Based on current strength and target health; losses before release can reduce damage.'
+          : 'Based on current target health and payload; target movement can change the result.'}</small>
+      </div> : null}
     </div>
   </Html>
   return slide ? <AaaSlide position={asset.position}>{marker}</AaaSlide> : marker
