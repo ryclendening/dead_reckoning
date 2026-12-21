@@ -435,10 +435,12 @@ interface FlightProps {
   selected?: boolean
   dogfight?: DogfightFlight
   cardRow: number
+  friendlyTeamColor: string
+  hostileTeamColor: string
 }
 
 function Flight({ flight, frame, track, contact, sceneClock, authoritativeSeconds, status, activeEvent, recoveryLabel,
-  openingPosition, onInspect, selected, dogfight, cardRow }: FlightProps) {
+  openingPosition, onInspect, selected, dogfight, cardRow, friendlyTeamColor, hostileTeamColor }: FlightProps) {
   const anchor = useRef<THREE.Group>(null)
   const formation = useRef<THREE.Group>(null)
   const aircraft = useRef<(THREE.Group | null)[]>([])
@@ -493,7 +495,7 @@ function Flight({ flight, frame, track, contact, sceneClock, authoritativeSecond
     <group position={[0,-.6,0]}><Ring radius={1.1} color={amber} opacity={.18}/></group>
   </group>
   const card = <UnitCard3D data={aircraftCardData(flight, frame, enemy ? 'visual' : 'friendly', contact?.trackId)!}
-    selected={selected} color={enemy ? hostile : friendly} position={dogfight ? [0,0,0] : [0, enemy ? 1.36 : 1.25, 0]} onSelect={onInspect}/>
+    selected={selected} color={enemy ? hostileTeamColor : friendlyTeamColor} position={dogfight ? [0,0,0] : [0, enemy ? 1.36 : 1.25, 0]} onSelect={onInspect}/>
   return <>
     <group ref={formation}>
       {formationSlots.slice(0, count).map((_, index) => <group key={index} ref={node => { aircraft.current[index] = node }}>
@@ -506,7 +508,7 @@ function Flight({ flight, frame, track, contact, sceneClock, authoritativeSecond
       {!enemy && !dogfight ? <ActivityGlyph3D action={status.action}/> : null}
       {!dogfight && recoveryLabel ? <Billboard position={[0,.64,0]}><Text fontSize={.16} color="#9ee6a8" anchorX="center" outlineWidth={.01} outlineColor="#102015">LANDING AT {recoveryLabel}</Text></Billboard> : null}
       {!dogfight ? card : null}
-      {!dogfight && enemy ? <group position={[0,-.6,0]}><Ring radius={1.1} color={hostile} opacity={.3}/></group> : null}
+      {!dogfight && enemy ? <group position={[0,-.6,0]}><Ring radius={1.1} color={hostileTeamColor} opacity={.3}/></group> : null}
     </group>
     {dogfight ? <Billboard position={to3(dogfight.center, 4.05)}>
       <group scale={layout.cardScale} position={[enemy ? layout.cardX : -layout.cardX, cardRow * layout.cardStep, 0]}>{card}</group>
@@ -649,9 +651,11 @@ function enemyStatusAt(flight:EnemyFlight,frame:UnitFrame,initialStrength?:numbe
 }
 
 
-export interface BattlefieldProps {projection?:React.RefObject<MapAnchor|null>;rosterId?:string;searchZone?:{position:Point;radius:number;label?:string};cameraMemory?:{current:CameraPoseSnapshot|undefined};squadrons:Squadron[]; assets:Asset[]; playerAssets:Asset[]; mappedAreas:Point[]; terrain?:TerrainMap; discoveredBoundaries?:BoundarySegment[]; presentationBounds?:WorldBounds; planningBounds?:WorldBounds; friendlyTerritory?:FriendlyTerritory; selectedId:string; followId?:string; focusPoint?:Point; focusRequestKey?:number; focusZoom?:number; focusedDebriefEvent?:string; onDebriefFocus?:DebriefFocus; placementId:string; aaaPlacement?:{isValid:(point:Point)=>boolean;onStage:(point:Point)=>void}; aaaOrigin?:Point; aaaMovedId?:string; positionedPlacementIds?:string[]; showDefenseCoverage?:boolean; groundAssetsProjected?:boolean; onPlacementSelect?:(id:string)=>void; planningBaseId?:string; executionBaseId?:string; planningRecoveryFieldId?:string; plannedFormationIds?:string[]; routeOrigin?:Point; editingReturn?:boolean; recoveryRoute?:Point[]; onReturnWaypoints?:(waypoints:Point[])=>boolean|void; routePlanningEnabled?:boolean; lockedPlan?:boolean; showMissionPreview?:boolean;  selectingGroundTarget?:boolean; onGroundTargetSelect?:(id:string)=>void; selectedAssetId?:string; inspectedFlightId?:string; onAssetInspect?:(id:string)=>void; onFlightInspect?:(id:string)=>void; escortPreview?:{targetId:string}; phase:Phase; progress:number; activeEvent?:CombatEvent; executionResult?:RoundResult; packageReview?:boolean; economySelectionId?:string; showResupplyAircraft?:boolean; resupplyRepairIds?:ReadonlySet<string>; onPlanningBaseSelect?:(id:string)=>void; onPlanningFormationSelect?:(id:string)=>void; protectRadii?:readonly number[]; onPlanningProtectRing?:(point:Point,radius:number)=>boolean; onPlanningRecoverySelect?:(id:string)=>void; onExecutionBaseSelect?:(id:string)=>void; onEconomySelect?:(id:string)=>void; onEconomyFormationSelect?:(id:string)=>void; construction?:{kind:ConstructibleAssetKind;placement?:Point;isValid:(point:Point)=>boolean;onStage:(point:Point)=>void}; isPlacementValid?:(point:Point)=>boolean; onRoute:(route:Point[])=>boolean|void; onPlace:(id:string,position:Point)=>void}
+export interface BattlefieldProps {projection?:React.RefObject<MapAnchor|null>;rosterId?:string;searchZone?:{position:Point;radius:number;label?:string};cameraMemory?:{current:CameraPoseSnapshot|undefined};squadrons:Squadron[]; assets:Asset[]; playerAssets:Asset[]; mappedAreas:Point[]; terrain?:TerrainMap; discoveredBoundaries?:BoundarySegment[]; presentationBounds?:WorldBounds; planningBounds?:WorldBounds; friendlyTerritory?:FriendlyTerritory; online?:boolean; selectedId:string; followId?:string; focusPoint?:Point; focusRequestKey?:number; focusZoom?:number; focusedDebriefEvent?:string; onDebriefFocus?:DebriefFocus; placementId:string; aaaPlacement?:{isValid:(point:Point)=>boolean;onStage:(point:Point)=>void}; aaaOrigin?:Point; aaaMovedId?:string; positionedPlacementIds?:string[]; showDefenseCoverage?:boolean; groundAssetsProjected?:boolean; onPlacementSelect?:(id:string)=>void; planningBaseId?:string; executionBaseId?:string; planningRecoveryFieldId?:string; plannedFormationIds?:string[]; routeOrigin?:Point; editingReturn?:boolean; recoveryRoute?:Point[]; onReturnWaypoints?:(waypoints:Point[])=>boolean|void; routePlanningEnabled?:boolean; lockedPlan?:boolean; showMissionPreview?:boolean;  selectingGroundTarget?:boolean; onGroundTargetSelect?:(id:string)=>void; selectedAssetId?:string; inspectedFlightId?:string; onAssetInspect?:(id:string)=>void; onFlightInspect?:(id:string)=>void; escortPreview?:{targetId:string}; phase:Phase; progress:number; activeEvent?:CombatEvent; executionResult?:RoundResult; packageReview?:boolean; economySelectionId?:string; showResupplyAircraft?:boolean; resupplyRepairIds?:ReadonlySet<string>; onPlanningBaseSelect?:(id:string)=>void; onPlanningFormationSelect?:(id:string)=>void; protectRadii?:readonly number[]; onPlanningProtectRing?:(point:Point,radius:number)=>boolean; onPlanningRecoverySelect?:(id:string)=>void; onExecutionBaseSelect?:(id:string)=>void; onEconomySelect?:(id:string)=>void; onEconomyFormationSelect?:(id:string)=>void; construction?:{kind:ConstructibleAssetKind;placement?:Point;isValid:(point:Point)=>boolean;onStage:(point:Point)=>void}; isPlacementValid?:(point:Point)=>boolean; onRoute:(route:Point[])=>boolean|void; onPlace:(id:string,position:Point)=>void}
 type BattlefieldSceneProps=BattlefieldProps&{poseMemory:{current:CameraPoseSnapshot|undefined}}
-function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,mappedAreas,terrain,presentationBounds,planningBounds,friendlyTerritory,selectedId,followId,focusPoint,focusRequestKey,focusZoom,focusedDebriefEvent,onDebriefFocus,placementId,aaaPlacement,aaaOrigin,aaaMovedId,positionedPlacementIds,showDefenseCoverage=true,groundAssetsProjected=false,onPlacementSelect,planningBaseId,executionBaseId,planningRecoveryFieldId,plannedFormationIds=[],routeOrigin,editingReturn=false,recoveryRoute,onReturnWaypoints,routePlanningEnabled=false,lockedPlan=false,showMissionPreview=false,selectingGroundTarget=false,onGroundTargetSelect,selectedAssetId,inspectedFlightId,onAssetInspect,onFlightInspect,escortPreview,phase,progress,activeEvent,executionResult,packageReview,economySelectionId,showResupplyAircraft=false,resupplyRepairIds,onPlanningBaseSelect,onPlanningFormationSelect,protectRadii,onPlanningProtectRing,onPlanningRecoverySelect,onExecutionBaseSelect,onEconomySelect,onEconomyFormationSelect,construction,isPlacementValid,onRoute,onPlace,poseMemory}:BattlefieldSceneProps){
+function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,mappedAreas,terrain,presentationBounds,planningBounds,friendlyTerritory,online,selectedId,followId,focusPoint,focusRequestKey,focusZoom,focusedDebriefEvent,onDebriefFocus,placementId,aaaPlacement,aaaOrigin,aaaMovedId,positionedPlacementIds,showDefenseCoverage=true,groundAssetsProjected=false,onPlacementSelect,planningBaseId,executionBaseId,planningRecoveryFieldId,plannedFormationIds=[],routeOrigin,editingReturn=false,recoveryRoute,onReturnWaypoints,routePlanningEnabled=false,lockedPlan=false,showMissionPreview=false,selectingGroundTarget=false,onGroundTargetSelect,selectedAssetId,inspectedFlightId,onAssetInspect,onFlightInspect,escortPreview,phase,progress,activeEvent,executionResult,packageReview,economySelectionId,showResupplyAircraft=false,resupplyRepairIds,onPlanningBaseSelect,onPlanningFormationSelect,protectRadii,onPlanningProtectRing,onPlanningRecoverySelect,onExecutionBaseSelect,onEconomySelect,onEconomyFormationSelect,construction,isPlacementValid,onRoute,onPlace,poseMemory}:BattlefieldSceneProps){
+  const friendlyTeamColor=online?'#4ba8ff':friendly
+  const hostileTeamColor=online?'#ef625d':hostile
   const selected=squadrons.find(s=>s.id===selectedId)!
   const playerBase=playerAssets.find(a=>a.kind==='base')?.position??[-7.8,11.2]
   const resolvedTerritory=useMemo<FriendlyTerritory>(()=>friendlyTerritory??{center:playerBase,radius:4.5},[friendlyTerritory,playerBase[0],playerBase[1]])
@@ -931,7 +935,7 @@ function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,map
       const action=assignedToSelected?`${selected.role==='bomber'?`Bomb ${Math.max(1,bomberStrikeIndex+1)}`:'Strike'} · est. ${strikePreview?.damage??0} HP`:strikeAssigned?'Strike set':bombIndex>=0?`Bomb ${bombIndex+1}`:targeting?selected.role==='bomber'?'Bomb · hold for estimate':'Strike · hold for estimate':undefined
       return [{
         asset, data, action, strikePreview,
-        color:enemy?asset.intel==='confirmed'?hostile:amber:friendly,
+        color:enemy?asset.intel==='confirmed'?hostileTeamColor:amber:friendlyTeamColor,
         selected:asset.id===selectedAssetId||phase==='deploy'&&asset.id===placementId,
         assigned:strikeAssigned||bombIndex>=0,
         slide:!enemy&&asset.kind==='aaa'&&phase==='plan'&&!lockedPlan,
@@ -957,7 +961,7 @@ function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,map
       return <Flight key={flight.id} flight={flight} frame={frame} contact={contact} track={track} sceneClock={sceneClock}
         authoritativeSeconds={seconds} status={status} activeEvent={visibleActiveEvent} selected={inspectedFlightId === flight.id}
         onInspect={() => onFlightInspect?.(flight.id)} openingPosition={openingPositions?.get(flight.id)}
-        dogfight={motion} cardRow={cardRow}
+        dogfight={motion} cardRow={cardRow} friendlyTeamColor={friendlyTeamColor} hostileTeamColor={hostileTeamColor}
         recoveryLabel={!contact && plannedFieldId ? playerAssets.find(asset => asset.id === plannedFieldId)?.name ?? 'HOME BASE' : undefined}/>
     })}
     {phase==='execute'?executionResult?.reinforcementCalls.map(call=><ReinforcementFlight key={call.id} call={call} progress={progress}/>):null}
