@@ -76,10 +76,10 @@ export function ResupplyPanel({
         </div>
         {repair ? <button type="button" className="formation-repair" disabled={busy || !repair.eligible}
           onClick={() => buy(repair)}>Repair · {formatCash(repair.cost)}{repair.reason ? <small>{repair.reason}</small> : null}</button> : null}
-        {formation.status !== 'trapped' ? <button type="button" aria-label="Formation upgrades" title="Upgrades" onClick={() => {
+        {formation.status !== 'trapped' ? <button type="button" className="formation-upgrade" aria-label="Formation upgrades" onClick={() => {
           onPurchaseCategoryChange('Upgrades')
           onProcurementMode('catalog', selectedTarget)
-        }}><Wrench width={16} height={16}/></button> : null}
+        }}><Wrench aria-hidden="true"/>Upgrades</button> : null}
         <button type="button" className="formation-dismiss" aria-label="Close selected aircraft" onClick={onCloseTarget}><X/></button>
       </div>
     </div> : null}

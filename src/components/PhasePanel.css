@@ -294,6 +294,21 @@
   cursor: pointer;
 }
 .formation-service .formation-repair { border-color: #78a596; background: #26463c; }
+.formation-service .formation-upgrade {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 86px;
+  border-color: #487988;
+  background: #123340;
+  color: var(--signal);
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+.formation-service .formation-upgrade:hover { border-color: var(--signal); background: #194453; }
+.formation-service .formation-upgrade:focus-visible { outline: 2px solid var(--readout); outline-offset: 2px; }
+.formation-service .formation-upgrade svg { width: 15px; height: 15px; }
 .formation-service .formation-dismiss { display: grid; grid-column: 4; place-items: center; }
 .formation-dismiss svg { width: 16px; height: 16px; }
 .phase-plan .battlefield-workspace > .online-wait-panel { flex-basis: 86px; }
@@ -988,7 +1003,7 @@
   position: absolute;
   inset: 64px auto auto max(8px, env(safe-area-inset-left));
   z-index: 10;
-  width: 120px;
+  width: 152px;
   max-height: calc(100% - 72px);
   display: flex;
   flex-direction: column;
@@ -1005,7 +1020,7 @@
   flex: none;
   padding: 5px 8px;
   min-height: 36px;
-  font: 700 13px var(--display);
+  font: 700 15px var(--display);
   background: transparent;
   color: var(--readout);
   border: 0;
@@ -1013,17 +1028,17 @@
 }
 .planning-roster > button svg { flex: none; width: 16px; }
 .planning-roster > div { display: grid; gap: 4px; padding: 4px; overflow-y: auto; overscroll-behavior: contain; }
-.planning-roster .formation-chip { min-height: 48px; position: relative; justify-content: start; padding: 5px; }
+.planning-roster .formation-chip { min-height: 54px; position: relative; justify-content: start; padding: 6px; font-size: 15px; gap: 6px; }
 .planning-roster .formation-chip small { margin-left: auto; }
 .planning-roster .formation-cue { position: absolute; top: 2px; right: 2px; }
 @media (max-width: 640px), (max-height: 540px) {
-  .planning-roster { width: 92px; }
-  .planning-roster .formation-chip { min-height: 44px; font-size: 12px; padding: 2px; gap: 2px; }
-  .planning-roster > button { font-size: 11px; padding: 4px; }
+  .planning-roster { width: 136px; }
+  .planning-roster .formation-chip { min-height: 50px; font-size: 14px; padding: 5px; gap: 5px; }
+  .planning-roster > button { font-size: 13px; padding: 5px 7px; }
 }
 @media (max-height: 540px) {
   .planning-roster { top: 4px; max-height: calc(100% - 8px); }
-  .map-wrap:has(.planning-roster) .map-control-stack { left: 106px; }
+  .map-wrap:has(.planning-roster) .map-control-stack { left: 148px; }
 }
 
 .phase-debrief .debrief-summary {
