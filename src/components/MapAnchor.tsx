@@ -54,7 +54,6 @@ const floating = [
   '.map-tools', '.map-tools details[open] > div', '.planning-roster', '.airfield-aircraft-count',
   '.ground-site-label', '.unit-inspector', '.execution-shelf', '.execution-detail', '.execution-roster',
   '.execution-chits', '.execute-view-controls', '.phase-panel-footer', '.deployment-sites',
-  '.debrief-report', '.debrief-preview',
 ].join(',')
 
 export function MapAnchorTracker({ projection }: { projection: RefObject<MapAnchor | null> }) {

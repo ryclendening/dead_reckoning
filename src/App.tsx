@@ -884,7 +884,7 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
         match={match} placementId={placementId} placementHint={placementHint} onSelectPlacement={setPlacementId} guided={guidePlacement}
         online={Boolean(onlineSession)} busy={onlineCommandBusy} locked={onlineView?.locked} opponentLocked={onlineView?.opponentLocked}
         onContinue={()=>onlineSession?void sendOnlineAction({type:'lock-deploy'}):match.setup?advanceCampaignSetup():setMatch(m=>({...m,phase:'plan'}))}/>:null}
-      {match.phase==='plan'&&waitingOnPlan?<section className="phase-dock phase-panel online-wait-panel" aria-label="Read-only plan"><strong>{onlineView?.locked?'Orders locked':onlineCommandBusy?'Locking orders…':'Checking submitted orders'}</strong><p>{onlineView?.locked?'Open an airfield’s aircraft count to review orders.':'Your submitted routes are frozen.'}</p></section>:null}
+      {match.phase==='plan'&&waitingOnPlan?<section className="phase-panel online-wait-panel" aria-label="Read-only plan"><strong>{onlineView?.locked?'Orders locked':onlineCommandBusy?'Locking orders…':'Checking submitted orders'}</strong><p>{onlineView?.locked?'Open an airfield’s aircraft count to review orders.':'Your submitted routes are frozen.'}</p></section>:null}
       {match.phase==='plan'&&!waitingOnPlan?<CommandShelf
         squadrons={match.squadrons}
         squadron={selected} routeNotice={routeNotice} routeBudget={routeBudget} editingReturn={editingReturn}
@@ -915,15 +915,13 @@ function ExecutionOverlay({progress,speed,onSpeed,match,result,selectedId,follow
   const seconds=progress*(result?.duration??22)
   return <div className="execute-hud">
     <div className="timer live" aria-label={`${seconds.toFixed(1)} seconds elapsed`}><i style={{width:`${Math.min(100,match.phase==='debrief'?progress*100:seconds/60*100)}%`}}/></div>
-    <div className="phase-dock execute-dock">
-      <FormationDock squadrons={match.squadrons} bases={match.playerAssets} result={result} progress={progress} selectedId={selectedId} onSelect={onSelectFormation}/>
-      <div className="execute-view-controls">
-        <span className="execute-clock"><Clock3 aria-hidden="true"/>{String(Math.floor(seconds / 60)).padStart(2,'0')}:{String(Math.floor(seconds % 60)).padStart(2,'0')}</span>
-        <button type="button" onClick={onAirfield}><Home/> Home</button>
-        <button type="button" className="execution-track" onClick={()=>followId?onClearFollow():onSelectFormation(selectedId)}>{followId?<Eye/>:<Scan/>}{followId?'Free look':'Track'}</button>
-        <button type="button" onClick={onSpeed} aria-label={`Playback speed ${speed} times`}><FastForward/>{speed}×</button>
-      </div>
+    <div className="execute-view-controls">
+      <span className="execute-clock"><Clock3 aria-hidden="true"/>{String(Math.floor(seconds / 60)).padStart(2,'0')}:{String(Math.floor(seconds % 60)).padStart(2,'0')}</span>
+      <button type="button" onClick={onAirfield}><Home/> Home</button>
+      <button type="button" className="execution-track" onClick={()=>followId?onClearFollow():onSelectFormation(selectedId)}>{followId?<Eye/>:<Scan/>}{followId?'Free look':'Track'}</button>
+      <button type="button" onClick={onSpeed} aria-label={`Playback speed ${speed} times`}><FastForward/>{speed}×</button>
     </div>
+    <FormationDock squadrons={match.squadrons} bases={match.playerAssets} result={result} progress={progress} selectedId={selectedId} onSelect={onSelectFormation}/>
   </div>
 }
 
@@ -953,7 +951,7 @@ export function Debrief({match,initiallyOpen=false,focusedEvent,onFocus,onResupp
     if (expanded&&focusedEvent) activeRow.current?.scrollIntoView({block: 'nearest'})
   },[expanded,focusedEvent])
 
-  return <section className="phase-dock phase-panel debrief-summary" aria-label="After action summary">
+  return <section className="phase-panel debrief-summary" aria-label="After action summary">
     <div id="round-report" className="debrief-report" hidden={!expanded}>
     <div className="debrief-stats">
     <header className="debrief-feed-heading">
@@ -1002,11 +1000,11 @@ export function Debrief({match,initiallyOpen=false,focusedEvent,onFocus,onResupp
     </div>
     {!expanded&&selected?<p className="debrief-preview" role="status"><b>Site {selected.site.number} · {selected.event.title}</b> {selected.event.detail}</p>:null}
     <div className="phase-panel-footer">
-      <div className="debrief-totals" role="group" aria-label="Round totals">
+      {!expanded?<div className="debrief-totals" role="group" aria-label="Round totals">
         <span>Payout <b>+{formatCash(total)}</b></span>
         <span>Kills <b>{result.enemyLosses}</b></span>
         <span>Losses <b>{result.friendlyLosses}</b></span>
-      </div>
+      </div>:null}
       <button ref={reportToggle} type="button" aria-expanded={expanded} aria-controls="round-report" onClick={()=>setExpanded(!expanded)}>{expanded?'Close Report':'Full Report'}</button>
       <button type="button" className="phase-primary" disabled={pending} onClick={onResupply}>{pending?'Loading…':actionLabel??(message?'View outcome':'Open Resupply')} <ChevronRight/></button></div>
   </section>

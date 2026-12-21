@@ -52,25 +52,21 @@ export function ResupplyPanel({
     else buy(quote)
   }
 
-  return <section className={`phase-dock phase-panel resupply-panel${procurementMode !== 'placing' ? ' resupply-bar' : ''}`} aria-label="Resupply">
-    {procurementMode === 'catalog' ? <PurchaseCatalog
-      guided={guideBuild} category={purchaseCategory} quotes={catalog} match={match} busy={busy} initialUpgradeTarget={selectedTarget} onCategoryChange={onPurchaseCategoryChange}
-      onChoose={choosePurchase} onClose={() => onProcurementMode('closed')}
-    /> : null}
+  return <section className={`phase-panel resupply-panel${procurementMode !== 'placing' ? ' resupply-bar' : ''}`} aria-label="Resupply">
+    <div className="resupply-content">
+      {procurementMode === 'catalog' ? <PurchaseCatalog
+        guided={guideBuild} category={purchaseCategory} quotes={catalog} match={match} busy={busy} initialUpgradeTarget={selectedTarget} onCategoryChange={onPurchaseCategoryChange}
+        onChoose={choosePurchase} onClose={() => onProcurementMode('closed')}
+      /> : null}
 
-    {procurementMode === 'placing' && placement ? <div className="adapt-placement-drawer" aria-label="Place site">
-      <div className="adapt-build-heading">
-        <div>
-          <b>{placement.label} · {formatCash(placement.cost)}</b>
+      {procurementMode === 'placing' && placement ? <div className="adapt-drawer adapt-placement-drawer" aria-label="Place site">
+        <header className="adapt-build-heading"><b>{placement.label} · {formatCash(placement.cost)}</b><button type="button" aria-label="Cancel placement" onClick={() => onProcurementMode('catalog')}><X/></button></header>
+        <div className="phase-panel-content">
           <p className="procure-instruction">{hasPlacementPreview ? 'Tap another hex to move.' : 'Tap a highlighted hex.'}</p>
+          {hasPlacementPreview ? <div className="campaign-placement-confirm phase-panel-footer"><button type="button" onClick={onCancelPlacement}>Clear site</button><button type="button" className="phase-primary" disabled={busy} onClick={onConfirmPlacement}>Confirm build <Check/></button></div> : null}
         </div>
-        <button type="button" aria-label="Cancel placement" onClick={() => onProcurementMode('catalog')}><X/></button>
-      </div>
-      {hasPlacementPreview && <div className="campaign-placement-confirm phase-panel-footer">
-        <button type="button" onClick={onCancelPlacement}>Clear site</button>
-        <button type="button" className="phase-primary" disabled={busy} onClick={onConfirmPlacement}>Confirm build <Check/></button>
-      </div>}
-    </div> : null}
+      </div> : null}
+    </div>
     {procurementMode === 'closed' && formation && force ? <div className="resupply-aircraft">
       <div className="formation-service" aria-label="Selected aircraft">
         <div>

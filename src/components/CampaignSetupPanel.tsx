@@ -39,7 +39,7 @@ export function CampaignSetupPanel({
     : ready ? 'Select a site to move it, or start planning.'
     : name ? `Tap a marked hex to ${moving ? 'move' : 'place'} your ${name}.` : 'Tap a marked hex.'
 
-  return <section className="phase-dock phase-panel deployment-strip" aria-label="Site placement">
+  return <section className="phase-panel deployment-strip" aria-label="Site placement">
     <nav className="deployment-sites" aria-label="Starting sites">
       {sites.map(site => {
         const placed = setup?.placedAssetIds.includes(site.id)

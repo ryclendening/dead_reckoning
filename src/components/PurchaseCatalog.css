@@ -46,7 +46,8 @@
 
 .store-body {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-rows: minmax(0, max-content) auto auto;
+  align-content: start;
   gap: 14px;
   min-height: 0;
 }
@@ -245,20 +246,12 @@ button.store-round { cursor: pointer; }
   .store-tabs button, .store-offer-price { font-size: 16px; }
   .store-heading h2 { font-size: 29px; }
   .store-heading strong { font-size: 21px; padding-right: 10px; }
-  .store-body {
-    grid-template-columns: minmax(0, 1fr) minmax(212px, 36%);
-    grid-template-rows: minmax(0, 1fr) auto;
-    gap: 14px 22px;
-  }
+  .store-body { gap: 14px 22px; }
   .store-offer { min-height: 68px; padding-inline: 18px; gap: 16px; }
   .store-offer-label b { font-size: 17px; }
   .store-offer-label small, .store-upgrades .store-offer-label small { font-size: 13px; }
   .store-upgrades .store-offer { padding: 14px; gap: 10px; }
-  .store-footer {
-    overflow: auto;
-    border-left: 1px solid var(--rule);
-    padding: 0 0 0 20px;
-  }
+  .store-footer { border-left: 1px solid var(--rule); padding: 0 0 0 20px; }
   .store-selection { grid-template-columns: 1fr; grid-template-rows: auto; gap: 12px; font-size: 15px; }
   .store-selection :is(.store-balance-after, .store-reason) { padding-top: 14px; border-top: 1px solid var(--rule); }
   .store-selection .store-action { grid-row: 4; }
