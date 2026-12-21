@@ -243,25 +243,21 @@
 }
 /* Live playback and formation details */
 .phase-execute .execute-hud {
-  --dock-width: 660px;
-  --dock-gap: max(18px, env(safe-area-inset-bottom));
   background: linear-gradient(0deg, #020d165c, transparent 26%);
   z-index: 10;
 }
 .execute-hud .timer { height: 3px; background: var(--rule); }
 .execute-hud .timer i { background: var(--readout); box-shadow: none; }
-.phase-execute :is(.execute-view-controls, .execution-shelf) {
-  inset: auto max(8px, env(safe-area-inset-right)) var(--dock-gap) max(8px, env(safe-area-inset-left));
-  max-width: var(--dock-width);
-  margin-inline: auto;
+.execute-dock {
+  grid-template-rows: minmax(0, 1fr) var(--panel-footer);
+  pointer-events: auto;
 }
 .phase-execute .execute-view-controls {
-  position: absolute;
-  bottom: calc(var(--dock-gap) + 84px);
+  position: static;
+  grid-row: 2;
   flex-direction: row;
   justify-content: flex-end;
   gap: 6px;
-  pointer-events: none;
 }
 .phase-execute .execute-view-controls button, .execute-clock, .execution-shelf-main .execution-roster-toggle {
   display: flex;
@@ -270,7 +266,7 @@
   gap: 7px;
   width: auto;
   min-width: 44px;
-  min-height: 44px;
+  min-height: var(--panel-footer);
   padding: 0 13px;
   border: 1px solid var(--edge);
   border-radius: 9px;
@@ -283,32 +279,46 @@
 .execute-clock { color: var(--text); margin-right: auto; font-variant-numeric: tabular-nums; pointer-events: none; }
 .phase-execute .execute-view-controls svg { width: 17px; height: 17px; }
 .phase-execute .execute-view-controls button:last-child { color: var(--readout); }
-.phase-execute .execute-hud:has(.execution-shelf.expanded) .execute-view-controls { visibility: hidden; }
-.phase-execute :is(.execution-shelf, .execution-detail, .execution-roster, .unit-inspector, .execution-chits) {
+.phase-execute :is(.execution-detail, .execution-roster, .unit-inspector, .execution-chits) {
   border: 1px solid var(--edge);
   border-radius: 13px;
   background: var(--glass);
   box-shadow: var(--glass-shadow);
   color: var(--text);
 }
-.phase-execute .execution-shelf { height: 76px; padding: 8px; }
-.execution-shelf .execution-shelf-main { height: 100%; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: center; }
+.execute-dock .execution-shelf {
+  position: static;
+  height: auto;
+  min-width: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.execution-shelf .execution-shelf-main { height: auto; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: center; }
 .execution-shelf .execution-shelf-main .execution-identity {
   grid-template-columns: 40px minmax(0,1fr);
   grid-template-rows: auto auto;
   justify-items: start;
   gap: 3px 12px;
-  min-height: 50px;
-  padding: 3px 22px 3px 0;
+  min-height: var(--panel-footer);
+  padding: 2px 22px 2px 0;
   border: none;
   color: var(--text);
 }
 .execution-identity > span { width: 100%; height: 90%; border-right: 1px solid var(--edge); color: var(--readout); }
 .execution-shelf .execution-identity b { font: 750 17px var(--ui); }
-.execution-shelf .execution-identity small { color: var(--readout); font: 600 12px/1.2 var(--ui); letter-spacing: .01em; }
+.execution-shelf .execution-identity small {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--readout);
+  font: 600 12px/1.2 var(--ui);
+  letter-spacing: .01em;
+}
 .execution-shelf .execution-disclosure { color: var(--muted); }
 .execution-shelf-main .execution-roster-toggle.active { border-color: var(--readout); color: var(--readout); }
-.execution-shelf :is(.execution-detail, .execution-roster) { bottom: calc(100% + 8px); max-height: min(54dvh, 460px); overflow: auto; }
+.execution-shelf :is(.execution-detail, .execution-roster) { bottom: calc(100% + 8px); max-height: min(46dvh, 420px); overflow: auto; }
 .execution-detail .execution-detail-grid { gap: 14px; }
 .execution-detail .execution-detail-grid :is(b, small, span) { white-space: normal; font: 550 12px/1.35 var(--ui); color: var(--muted); }
 .execution-detail .execution-detail-grid b { color: var(--text); font-size: 14px; }
@@ -347,8 +357,7 @@
 .execution-chits button.destroyed { opacity: .72; }
 .phase-execute .unit-inspector { max-height: calc(100% - 100px); overflow: auto; }
 .phase-execute .unit-inspector button { width: 44px; height: 44px; cursor: pointer; }
-@media (max-width: 760px), (max-height: 500px) {
-  .phase-execute .execute-hud { --dock-gap: var(--safe-bottom); }
+@media (max-width: 760px), (max-height: 540px) {
   .phase-execute .execute-view-controls { gap: 4px; }
   .phase-execute .execute-view-controls button, .execute-clock, .execution-shelf-main .execution-roster-toggle {
     font-size: 13px;
@@ -373,11 +382,16 @@
   .execution-shelf .execution-identity small { font: 600 12px var(--display); }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  .phase-execute .execute-view-controls { bottom: var(--dock-gap); left: auto; right: max(8px, env(safe-area-inset-right)); }
-  .phase-execute .execution-shelf { right: 342px; height: 62px; padding: 4px; }
   .phase-execute .execution-chits { top: 64px; max-height: calc(100dvh - 150px); }
   .phase-execute .execution-shelf-main .execution-identity { grid-template-columns: 1fr; }
   .execution-shelf .execution-identity > span { display: none; }
+}
+@media (min-width: 660px) and (max-height: 500px) and (orientation: landscape) {
+  .execute-dock {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .phase-execute .execute-view-controls { grid-area: 1 / 2; }
 }
 .phase-plan .map-tip { display: none; }
 

@@ -145,7 +145,7 @@ export function CommandShelf({
     ?<button type="button" className="shelf-primary" disabled={cpuPlanning || commitDisabled} onClick={() => confirmGroundOnly ? groundOnly.current?.showModal() : onCommit()}>{cpuPlanning?'CPU orders…':onlineLock?'Lock orders':'Commit round'} <ChevronRight/></button>
     :null
 
-  return <section className="phase-panel planning-strip" aria-label="Planning command shelf">
+  return <section className="phase-dock phase-panel planning-strip" aria-label="Planning command shelf">
     <div className="planning-strip-status" aria-live="polite">
       {editing ? <>
         <span className="order-name"><Plane aria-hidden="true"/>{squadron.callsign} · {routeStatus}</span>

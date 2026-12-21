@@ -9,6 +9,10 @@
 .game-frame .match-header { flex: 0 0 auto; }
 
 .battlefield-workspace {
+  --dock-bottom: max(20px, env(safe-area-inset-bottom));
+  --dock-height: 114px;
+  --panel-footer: 44px;
+  --panel-gap: 6px;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -21,27 +25,6 @@
   min-width: 0;
   min-height: 0;
   max-height: none;
-}
-
-.battlefield-workspace > .phase-panel {
-  --panel-header: 40px;
-  --panel-footer: 44px;
-  --panel-gap: 6px;
-  position: relative;
-  inset: auto;
-  z-index: 14;
-  flex: 0 0 calc(300px + env(safe-area-inset-bottom));
-  display: grid;
-  grid-template-rows: var(--panel-header) minmax(0, 1fr) var(--panel-footer);
-  gap: var(--panel-gap);
-  min-width: 0;
-  min-height: 0;
-  padding: 8px max(8px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-  border: 0;
-  border-top: 2px solid var(--edge);
-  background: var(--ink);
-  color: var(--text);
-  box-shadow: 0 -6px 20px #0006;
 }
 
 .phase-panel-heading, .phase-panel-tabs,
@@ -126,15 +109,6 @@
 
 .phase-panel .panel-pager button { display: grid; place-items: center; width: 40px; min-height: 32px; }
 .panel-pager svg { width: 16px; height: 16px; }
-
-.phase-panel .resupply-content {
-  grid-row: 1 / 3;
-  display: grid;
-  grid-template-rows: var(--panel-header) minmax(0, 1fr);
-  gap: var(--panel-gap);
-  min-width: 0;
-  min-height: 0;
-}
 
 .fighter-order-label {
   --order-color: #f4bd65;
@@ -253,13 +227,6 @@
 }
 .airfield-aircraft-fan .panel-pager button:disabled { opacity: .55; }
 .airfield-aircraft-fan .panel-pager span { padding: 3px 6px; border-radius: 5px; background: var(--glass); }
-.phase-adapt .battlefield-workspace > .resupply-bar {
-  --panel-footer: 44px;
-  flex-basis: calc(60px + env(safe-area-inset-bottom));
-  grid-template-rows: var(--panel-footer);
-}
-.resupply-bar > .resupply-content { display: contents; }
-.resupply-bar > .resupply-controls { grid-row: 1; }
 .resupply-aircraft {
   position: absolute;
   inset: auto max(6px, env(safe-area-inset-right)) calc(100% + 5px) max(6px, env(safe-area-inset-left));
@@ -296,21 +263,7 @@
 .formation-service .formation-repair { border-color: #78a596; background: #26463c; }
 .formation-service .formation-dismiss { display: grid; grid-column: 4; place-items: center; }
 .formation-dismiss svg { width: 16px; height: 16px; }
-.phase-plan .battlefield-workspace > .online-wait-panel { flex-basis: 86px; }
-
-.phase-panel .adapt-drawer {
-  grid-row: 1 / -1;
-  display: grid;
-  grid-template-rows: var(--panel-header) minmax(0, 1fr);
-  gap: var(--panel-gap);
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-}
 .phase-panel .adapt-drawer-title > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.phase-panel .adapt-drawer-title > button, .phase-panel .adapt-build-heading > button { width: 40px; height: 100%; }
 
 .phase-panel .adapt-actions { grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 0; }
 .phase-panel .adapt-actions > button { min-height: 40px; padding: 5px 8px; }
@@ -320,8 +273,16 @@
 .phase-panel .adapt-balance b { font-size: clamp(15px, 4vw, 19px); }
 .phase-panel .adapt-selection progress { display: block; flex: none; width: 100%; height: 4px; accent-color: var(--cyan); }
 .phase-panel .adapt-site-status { margin-top: 3px; }
-.phase-panel .adapt-placement-drawer .campaign-placement-confirm { justify-content: end; margin-top: 8px; }
 
+.debrief-summary :is(.debrief-report, .debrief-preview) {
+  position: absolute;
+  inset: auto -1px calc(100% + 8px);
+  padding: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  background: var(--glass);
+  box-shadow: var(--glass-shadow);
+}
 .debrief-report {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -529,54 +490,30 @@
 
 .phase-panel [hidden] { display: none; }
 
-.phase-panel.online-wait-panel { grid-template-rows: auto auto 1fr; align-content: start; }
-.phase-panel.online-wait-panel p { align-self: start; }
-
-@media (orientation: landscape) and (max-height: 500px) {
-  .game-frame:is(.phase-deploy, .phase-plan, .phase-debrief, .phase-adapt, .phase-execute) {
-    --landscape-panel-width: clamp(326px, 48%, 420px);
-  }
-  .battlefield-workspace { flex-direction: row; }
-  .phase-plan .battlefield-workspace, .phase-adapt .battlefield-workspace:has(> .resupply-bar) { flex-direction: column; }
-  .battlefield-workspace > .resupply-bar, .phase-plan .battlefield-workspace > .online-wait-panel {
-    border-left: 0;
-    border-top: 2px solid var(--edge);
-  }
-}
-
-@media (orientation: landscape) and (max-height: 360px) {
-  .battlefield-workspace > .phase-panel {
-    --panel-header: 34px;
-    --panel-footer: 36px;
-    --panel-gap: 4px;
-    padding-block: 5px max(5px, env(safe-area-inset-bottom));
-  }
-  .game-frame.phase-adapt:has(.resupply-panel:not(.resupply-bar)) > .pvp-base-health {
-    position: absolute;
-    inset: auto calc(var(--landscape-panel-width) + 8px) 8px 8px;
-    z-index: 7;
-    gap: 2px 8px;
-    font-size: 11px;
-    pointer-events: none;
-  }
-}
-
-/* Keep the map full size while selecting a site, drawing routes or buying assets. */
-.battlefield-workspace > :is(.planning-strip, .deployment-strip, .resupply-panel, .debrief-summary) {
-  --panel-footer: 46px;
-  --panel-gap: 12px;
+/* A single footprint for the controls that stay on the battlefield across phases. */
+.phase-dock {
   position: absolute;
-  inset: auto max(8px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  inset: auto max(8px, env(safe-area-inset-right)) var(--dock-bottom) max(8px, env(safe-area-inset-left));
+  z-index: 14;
+  height: var(--dock-height);
   max-width: 840px;
   margin-inline: auto;
-  padding: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: var(--panel-gap);
+  padding: 8px;
   border: 1px solid var(--edge);
-  border-radius: 16px;
+  border-radius: 13px;
   background: var(--glass);
   color: var(--text);
   box-shadow: var(--glass-shadow);
-  grid-template-rows: auto;
   font: 500 15px/1.35 var(--ui);
+}
+.phase-dock.online-wait-panel { align-content: center; }
+.phase-dock :is(.planning-strip-status, .deployment-status) {
+  max-height: 100%;
+  overflow-y: auto;
 }
 .phase-panel .phase-panel-footer {
   gap: 8px;
@@ -613,26 +550,19 @@
   opacity: 1;
 }
 .phase-panel .phase-panel-footer > button svg { height: 18px; width: 18px; flex: none; }
-@media (min-width: 1100px) and (min-height: 660px) {
-  .battlefield-workspace > .deployment-strip {
-    max-width: min(67vw, 1040px);
-    padding: 18px;
-    font-size: 17px;
-    --panel-gap: 16px;
-    bottom: 26px;
-  }
-  .deployment-strip .phase-panel-footer > button { padding-inline: 20px; font-size: 17px; }
+.deployment-strip, .planning-strip:has(.planning-done), .adapt-placement-drawer {
+  grid-template-rows: minmax(0, 1fr) var(--panel-footer);
 }
 .deployment-sites { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .deployment-sites .site-chip {
   position: relative;
-  min-height: clamp(56px, 7dvh, 76px);
-  gap: 12px;
+  height: var(--panel-footer);
+  gap: 8px;
   border: 1px solid var(--edge);
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
-  font: 650 clamp(15px, 1.3vw, 20px) var(--ui);
+  font: 650 15px var(--ui);
 }
 .deployment-sites .site-chip svg { width: 1.75em; height: 1.75em; stroke-width: 1.6; color: inherit; }
 .deployment-sites .site-chip[aria-pressed="true"], .planning-strip-actions :is(.plan-icon, .planning-posture button)[aria-pressed="true"] {
@@ -654,7 +584,7 @@
 .deployment-status b { padding-right: 16px; border-right: 1px solid var(--edge); font-size: 17px; }
 .deployment-status small { font-size: inherit; }
 .deployment-status [role="alert"], .planning-strip-status .order-warning { color: #ffd28c; }
-.planning-strip:not(:has(.planning-done)) { grid-template-columns: minmax(0, 1fr) auto; padding: 10px; }
+.planning-strip:not(:has(.planning-done)) { grid-template-columns: minmax(0, 1fr) auto; }
 .planning-strip-status { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 0 6px; min-width: 0; }
 .order-name { display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 17px; }
 .order-name svg { color: var(--readout); flex: none; }
@@ -675,14 +605,8 @@
 .planning-strip .online-commit-first { grid-area: 1 / 1; }
 .planning-strip .planning-strip-actions > .shelf-primary { white-space: nowrap; }
 @media (max-width: 760px), (max-height: 540px) {
-  .battlefield-workspace > :is(.planning-strip, .deployment-strip, .resupply-panel, .debrief-summary) {
-    --panel-footer: 44px;
-    --panel-gap: 8px;
-    bottom: var(--safe-bottom);
-    padding: 8px;
-    font-size: 13px;
-    border-radius: 13px;
-  }
+  .battlefield-workspace { --dock-bottom: var(--safe-bottom); }
+  .phase-dock { font-size: 13px; }
   .phase-panel .phase-panel-footer { gap: 5px; }
   .phase-panel .phase-panel-footer > button, .phase-panel :is(.planning-escort, .planning-posture button) {
     font-size: 13px;
@@ -696,17 +620,17 @@
   .planning-strip-actions > .plan-icon span, .fuel-budget meter { display: none; }
   .planning-strip-actions > .plan-icon { flex: 0 1 44px; }
   .deployment-sites { gap: 5px; }
-  .deployment-sites .site-chip { gap: 5px; min-height: 50px; font-size: 14px; }
+  .deployment-sites .site-chip { gap: 5px; font-size: 14px; }
   .deployment-sites .site-chip svg { width: 22px; height: 22px; }
   .deployment-status { flex-direction: column; align-items: flex-start; gap: 1px; }
   .deployment-status b { font-size: 14px; border: 0; padding: 0; }
   .deployment-strip .phase-panel-footer > button { flex: none; }
 }
 @media (max-width: 570px) {
-  .deployment-sites .site-chip { flex-direction: column; min-height: 62px; gap: 4px; font-size: 13px; }
+  .deployment-sites .site-chip { flex-direction: column; gap: 2px; font-size: 12px; }
+  .deployment-sites .site-chip svg { width: 18px; height: 18px; }
   .deployment-sites .site-chip .site-placed-cue { width: 12px; height: 12px; inset: 3px 3px auto auto; }
   .deployment-status small { font-size: 12px; }
-  .planning-strip:not(:has(.planning-done)) { padding: 8px; }
   .planning-strip .planning-strip-actions > .plan-icon { flex: 0 1 42px; min-width: 32px; padding: 0; }
   .planning-strip .planning-strip-actions > .planning-done { padding: 4px 7px; flex: 1 0 auto; min-width: 54px; }
   .planning-strip .planning-escort { max-width: 118px; }
@@ -720,12 +644,16 @@
   .planning-strip .planning-posture button { font: 650 14px var(--display); padding: 1px 4px; }
   .phase-panel .phase-panel-footer { gap: 3px; }
 }
-@media (max-height: 500px) and (orientation: landscape) {
-  .battlefield-workspace > .deployment-strip { grid-template-columns: 1fr minmax(245px, .86fr); }
+@media (min-width: 660px) and (max-height: 500px) and (orientation: landscape) {
+  .battlefield-workspace { --dock-height: 68px; }
+  :is(.deployment-strip, .planning-strip:has(.planning-done), .adapt-placement-drawer) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .deployment-strip { grid-template-columns: 1fr minmax(245px, .86fr); }
   .deployment-sites .site-chip { flex-direction: column; gap: 1px; font-size: 12px; }
   .deployment-sites .site-chip svg { width: 18px; height: 18px; }
   .deployment-status small { font-size: 11px; }
-  .battlefield-workspace > .planning-strip:has(.planning-done) { grid-template-columns: 1fr minmax(336px, 1.25fr); }
+  .planning-strip:has(.planning-done) { grid-template-columns: 1fr minmax(336px, 1.25fr); }
   .planning-strip .planning-strip-status { gap: 0 8px; }
   .planning-strip .order-name { font-size: 13px; }
 }
@@ -897,15 +825,22 @@
 .site-readout-dismiss { display: grid; place-items: center; }
 .site-readout-dismiss svg { width: 16px; height: 16px; }
 
-.phase-adapt .resupply-panel { max-width: 580px; padding: 10px; }
 .resupply-panel .adapt-balance { color: var(--readout); padding-left: 6px; gap: 8px; }
 .resupply-panel .adapt-balance svg { width: 20px; height: 20px; }
 .resupply-panel .resupply-controls .adapt-next { margin-left: 0; letter-spacing: 0; }
-.resupply-panel .resupply-content { grid-row: auto; grid-template-rows: auto; }
-.resupply-panel .adapt-placement-drawer { grid-template-rows: auto auto; gap: 3px; padding-inline: 4px; }
+.adapt-placement-drawer {
+  display: grid;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--panel-gap);
+  min-height: 0;
+}
+.adapt-placement-drawer:not(:has(.campaign-placement-confirm)) { grid-template-rows: minmax(0, 1fr); }
+.adapt-placement-drawer .phase-panel-footer { justify-content: end; }
 .resupply-panel .adapt-build-heading button {
   display: grid;
   place-items: center;
+  flex: none;
   background: var(--surface);
   border: 1px solid var(--edge);
   border-radius: 8px;
@@ -923,7 +858,6 @@
 .site-readout .site-readout-body small { white-space: normal; margin-block: 4px; font: 500 12px/1.25 var(--ui); color: var(--muted); }
 .site-readout .site-upgrade-action { color: var(--signal); }
 @media (max-width: 480px) {
-  .phase-adapt .resupply-panel { padding: 8px; }
   .resupply-panel .adapt-balance { padding-left: 2px; gap: 3px; }
   .resupply-controls .adapt-balance b { font-size: 16px; }
   .resupply-panel .adapt-balance svg { display: none; }
@@ -931,10 +865,8 @@
   .resupply-aircraft .formation-service { font-size: 15px; }
   .formation-service button { font-size: 14px; min-width: 36px; }
 }
-@media (max-height: 500px) and (orientation: landscape) {
-  .resupply-panel .adapt-placement-drawer { display: flex; align-items: center; gap: 16px; }
-  .resupply-panel .adapt-build-heading { flex: 1; }
-  .resupply-panel .adapt-placement-drawer .campaign-placement-confirm { margin-top: 4px; }
+@media (min-width: 660px) and (max-height: 500px) and (orientation: landscape) {
+  .adapt-placement-drawer:has(.campaign-placement-confirm) { grid-template-columns: minmax(0, 1fr) auto; }
 }
 
 /* Keep the launch field's roster anchored to the map while plotting away from home. */
@@ -980,9 +912,4 @@
   .map-wrap:has(.planning-roster) .map-control-stack { left: 106px; }
 }
 
-.phase-debrief .debrief-summary {
-  max-width: 680px;
-  padding: 9px;
-  font-variant-numeric: tabular-nums;
-}
-.phase-debrief .debrief-summary:has(.debrief-report:not([hidden])) { max-width: 1040px; }
+.debrief-summary { font-variant-numeric: tabular-nums; }

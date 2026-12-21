@@ -27,6 +27,8 @@ describe('mission debrief surface',()=>{
 
     expect(markup).toContain('aria-expanded="true" aria-controls="round-report">Close Report')
     expect(markup).not.toContain('class="debrief-report" hidden')
+    expect(markup).toContain('Payout <b>+')
+    expect(markup).toContain('Open Resupply')
     expect(markup).toContain('Home base <b>100 → 20 HP</b>')
     expect(markup.indexOf('100 → 20 HP')).toBeLessThan(markup.indexOf('Friendly lost'))
     expect(markup.indexOf('100 → 20 HP')).toBeLessThan(markup.indexOf('Round payout'))
