@@ -656,6 +656,28 @@
 .deployment-status [role="alert"], .planning-strip-status .order-warning { color: #ffd28c; }
 .planning-strip:not(:has(.planning-done)) { grid-template-columns: minmax(0, 1fr) auto; padding: 10px; }
 .planning-strip-status { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 0 6px; min-width: 0; }
+.strike-preview-panel {
+  grid-area: preview;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #715d3a;
+  border-left: 3px solid #e2b864;
+  border-radius: 7px;
+  background: rgba(12, 20, 17, .94);
+}
+.strike-preview-panel > header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.strike-preview-panel > header > span { color: #f0cd84; font: 800 12px/1.1 'Barlow Condensed', sans-serif; letter-spacing: .55px; }
+.strike-preview-panel > header > small { color: #c4d0c2; font: 650 11px/1.2 'Barlow Condensed', sans-serif; }
+.strike-preview-target { display: grid; grid-template-columns: minmax(100px, 1.35fr) repeat(3, minmax(65px, 1fr)); gap: 4px 10px; align-items: center; padding-top: 5px; border-top: 1px solid #39483b; }
+.strike-preview-target > b { min-width: 0; overflow: hidden; color: var(--text); font: 750 13px/1.15 'Barlow Condensed', sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.strike-preview-target > b small { margin-left: 5px; color: #a9b8a6; font: 700 10px 'Barlow Condensed', sans-serif; }
+.strike-preview-target > span { display: flex; justify-content: space-between; gap: 4px; color: #c1cdbf; font: 600 11px/1.2 'Barlow Condensed', sans-serif; }
+.strike-preview-target strong { color: #f0d38a; font-weight: 800; white-space: nowrap; }
+.strike-preview-panel > p { margin: 0; color: #b7c5b6; font: 600 11px/1.3 Inter, sans-serif; }
+.strike-preview-panel > p:first-of-type { color: var(--muted); }
+.strike-preview-panel > .strike-preview-caveat { color: #e3d4b5; }
 .order-name { display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 17px; }
 .order-name svg { color: var(--readout); flex: none; }
 .order-hint { color: var(--muted); font-size: 14px; }
@@ -690,6 +712,12 @@
     gap: 3px;
   }
   .planning-strip-status { gap: 4px 10px; padding: 0 2px; }
+  .strike-preview-panel { gap: 4px; padding: 7px 8px; }
+  .strike-preview-panel > header > span { font-size: 11px; }
+  .strike-preview-panel > header > small { font-size: 10px; }
+  .strike-preview-target { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+  .strike-preview-target > b { grid-column: 1 / -1; }
+  .strike-preview-panel > p { font-size: 10px; }
   .order-hint, .order-warning { font-size: 12px; }
   .order-name { font-size: 14px; gap: 6px; }
   .order-name svg { width: 18px; height: 18px; }
@@ -730,28 +758,18 @@
   .planning-strip .order-name { font-size: 13px; }
 }
 
-.ground-site-marker { position: relative; }
-.ground-strike-preview {
-  position: absolute;
-  z-index: 20;
-  left: 50%;
-  bottom: calc(100% + 7px);
-  width: min(220px, 68vw);
-  display: grid;
-  gap: 3px;
-  padding: 8px 10px;
-  transform: translateX(-50%);
-  border: 1px solid #d5ad62;
-  border-radius: 5px;
-  color: #f5f2df;
-  background: rgba(9, 15, 13, .97);
-  box-shadow: 0 4px 15px #000b;
-  text-align: center;
-  pointer-events: none;
+.battlefield-workspace > .planning-strip:has(.strike-preview-panel) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "status actions" "preview preview";
 }
-.ground-strike-preview b { color: #f5d081; font: 800 13px/1.15 'Barlow Condensed', sans-serif; }
-.ground-strike-preview span { font: 700 11px/1.25 'Barlow Condensed', sans-serif; }
-.ground-strike-preview small { color: #b9c6b7; font: 600 9px/1.3 Inter, sans-serif; }
+.planning-strip:has(.strike-preview-panel) > .planning-strip-status { grid-area: status; }
+.planning-strip:has(.strike-preview-panel) > .strike-preview-panel { grid-area: preview; }
+.planning-strip:has(.strike-preview-panel) > .planning-strip-actions { grid-area: actions; }
+.battlefield-workspace > .planning-strip:has(.strike-preview-panel):has(.online-commit-first) {
+  grid-template-areas: "actions status" "preview preview";
+}
+
+.ground-site-marker { position: relative; }
 .ground-site-leader {
   position: absolute;
   top: 50%;

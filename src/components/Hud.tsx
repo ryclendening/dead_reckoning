@@ -9,6 +9,7 @@ import { contactTracksAt } from '../game/contactTracks'
 import { airfieldLabel, formationBaseGroups } from '../game/formationBasing'
 import { projectFriendlyUnitAt } from '../game/executionProjection'
 import { templateFor } from '../game/routeTemplates'
+import { groundAttackDamage, groundAttackStrength } from '../game/strikeRules'
 import {DEBUG_SCENARIOS,DEBUG_SCENARIO_LABELS} from '../game/scenarios'
 import { CAMPAIGN_ROUND_LIMIT } from '../game/campaign'
 import { TUTORIAL_ROUNDS } from '../game/tutorial'
@@ -131,6 +132,13 @@ export function CommandShelf({
   const isBomber=squadron.role==='bomber'
   const hasRoute=squadron.route.length>=2
   const strikeTarget=groundTargets.find(asset=>asset.id===squadron.strikeTargetId)
+  const strikePlanning=(isFighter&&squadron.mission==='base-strike')||(isBomber&&squadron.mission==='bomb')
+  const strikeTargets=isFighter
+    ? strikeTarget?[{asset:strikeTarget,label:'MISSILE'}]:[]
+    : (squadron.bombingTargets??[]).flatMap((assignment,index)=>{
+      const asset=groundTargets.find(target=>target.id===assignment.targetId)
+      return asset?[{asset,label:`BOMB ${index+1}`}]:[]
+    })
   const eligibleEscorts=squadrons.filter(item=>item.id!==squadron.id&&reviewedIds.has(item.id)&&item.aircraft>0)
   const routeStatus=trainingOrder==='escort'&&!squadron.protectedTargetId?'Select Escort':trainingOrder==='strike'&&!strikeTarget?'Tap enemy runway':editingReturn?'Return'
     :trainingOrder==='protect'&&squadron.protectRadius===undefined?hasRoute?'Draw Protect ring':'Tap the pass'
@@ -161,6 +169,28 @@ export function CommandShelf({
       </>}
       {routeNotice && <span className="order-warning" role="alert">{routeNotice}</span>}
     </div>
+    {strikePlanning?<div className="strike-preview-panel" role="status" aria-label="Conditional strike estimate" aria-live="polite">
+      <header><span>CONDITIONAL STRIKE ESTIMATE</span><small>{squadron.callsign} · {Math.round(groundAttackStrength(squadron))}% strength now</small></header>
+      {strikeTargets.length?strikeTargets.map(({asset,label})=>{
+        const damage=groundAttackDamage(squadron,asset.kind,groundAttackStrength(squadron))
+        const expectedDamage=Math.min(Math.round(asset.health),damage)
+        const remaining=Math.max(0,Math.round(asset.health)-damage)
+        return <div className="strike-preview-target" key={`${squadron.id}-${asset.id}`}>
+          <b>{asset.name??asset.kind.toUpperCase()} <small>{label}</small></b>
+          <span>Known HP <strong>{Math.round(asset.health)}</strong></span>
+          <span>Est. damage <strong>{expectedDamage} HP</strong></span>
+          <span>Est. after impact <strong>{remaining} HP{remaining===0?' · DESTROYED':''}</strong></span>
+        </div>
+      }):<p>Select a confirmed enemy site to see estimated damage and remaining HP.</p>}
+      <p>{isFighter
+        ? 'Fighter damage scales with strength at release. Aircraft losses before release can lower the estimate.'
+        : strikeTargets.some(({asset})=>asset.kind==='base')
+          ? 'Base-bomb damage scales with strength at release. Aircraft losses can lower the estimate; non-base bomb damage is fixed per payload.'
+          : strikeTargets.length
+            ? 'Non-base bomb damage is fixed per payload. Formation losses can still interrupt or prevent a release.'
+            : 'Base-bomb damage scales with strength; non-base bomb damage is fixed per payload.'}</p>
+      <p className="strike-preview-caveat">Assumes a release on the confirmed target position. Combat can change strength before release or prevent a release.</p>
+    </div>:null}
     <div key={step} className={`phase-panel-footer planning-strip-actions${onlineLock&&!editing?' online-commit-first':''}`}>
       {editing?<>
         <button type="button" className="plan-icon" aria-label="Undo last waypoint" title="Undo waypoint" disabled={!onUndoWaypoint} onClick={onUndoWaypoint}><Undo2/><span>Undo</span></button>

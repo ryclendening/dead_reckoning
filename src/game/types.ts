@@ -161,6 +161,10 @@ export interface FighterNumericalAssessment {
 export interface CombatExchange {
   id: string; time: number; attackerId: string; defenderId: string; weapon: WeaponKind
   damage: number; moraleDamage: number; hit: boolean; position: Point; targetStrength: number; targetMorale: number
+  strikeAssessment?: {
+    planStrength: number; planAircraft: number; planDamage: number; planTargetHealth: number
+    releaseStrength: number; releaseAircraft: number
+  }
   probability?: CombatProbabilityRecord
   numericalAssessment?: FighterNumericalAssessment
   resolution?: 'probability'

@@ -10,7 +10,7 @@ import { fighterIsResponsibleFor, mayContinueMissionPursuit, nearestResponsibleC
 import { decideReaction } from './reactionLifecycle'
 import { BASE_STRIKE_RANGE, ENEMY_TARGETING_THRESHOLD, groundStrikeTargets, isCampaign } from './campaign'
 import { patrolLoopStart, validateGroundStrikeOrder, validateStrikeGeometry, validateBomberOrder, validateBomberOrderForPlayer } from './routeTemplates'
-import { GROUND_ATTACK_IMPACT_SECONDS, groundAttackDamage } from './strikeRules'
+import { GROUND_ATTACK_IMPACT_SECONDS, groundAttackDamage, groundAttackStrength } from './strikeRules'
 import { facingAfterMove, headingAngle } from './heading'
 import { aircraftAtStrength, EXECUTION_SECONDS, MAX_FLIGHT_DISTANCE, flightRangeFor, flightSpeedFor, missionDistance, routeDistance } from './flightRules'
 import { aircraftSensorRange, aircraftType } from './aircraftTypes'
@@ -845,10 +845,15 @@ function* simulateRoundTicks(input:MatchState, recordOpponentView:boolean):Gener
       if(kind==='bomb'){source.bombReleased??=new Set();if(payloadIndex!==undefined)source.bombReleased.add(payloadIndex)}else source.strikeLaunched=true
       const order=source.source as Squadron
       const amount=hit?groundAttackDamage(order,target.kind,source.strength):0,suffix=payloadIndex===undefined?'':`-${payloadIndex}`
+      const plannedTarget=(source.friendly?state.enemyAssets:state.playerAssets).find(asset=>asset.id===target.id)
+      const planStrength=groundAttackStrength(order)
+      const strikeAssessment={planStrength,planAircraft:order.aircraft,
+        planDamage:groundAttackDamage(order,target.kind,planStrength),planTargetHealth:plannedTarget?.health??target.health,
+        releaseStrength:source.strength,releaseAircraft:source.aircraft}
       const effect=weapon(`strike-${state.round}-${source.id}${suffix}`,kind,source.id,target.id,time,releasePoint,aim,hit,amount)
       effects.push(effect)
       if(hit&&cpuActive&&!source.friendly)cpuStrikeReleases.push({sourceId:source.id,targetId:target.id,damage:amount,releasedAt:time})
-      const exchange:CombatExchange={id:`strike-${state.round}-${source.id}${suffix}`,time,attackerId:source.id,defenderId:target.id,weapon:kind,damage:amount,moraleDamage:0,hit,position:[...aim],targetStrength:hit?target.health:report?.health??0,targetMorale:0}
+      const exchange:CombatExchange={id:`strike-${state.round}-${source.id}${suffix}`,time,attackerId:source.id,defenderId:target.id,weapon:kind,damage:amount,moraleDamage:0,hit,position:[...aim],targetStrength:hit?target.health:report?.health??0,targetMorale:0,strikeAssessment}
       pendingImpacts.push({effect,impactTime:effect.end,exchange})
       add(source.friendly?'friendly':'danger',kind==='bomb'?'BOMB RELEASED':source.friendly?'GROUND STRIKE LAUNCHED':'ENEMY STRIKE INBOUND',kind==='bomb'?`${source.callsign} releases a bomb against ${target.name??target.kind.toUpperCase()}.`:`${source.callsign} releases an air-to-ground missile.`,source.friendly?source.position:undefined,time)
     }

@@ -15,6 +15,11 @@ export interface GroundAttackProfile {
   payloads: number
 }
 
+export function groundAttackStrength(formation: Pick<Squadron, 'aircraft' | 'maxAircraft' | 'strength'>): number {
+  const strength = formation.strength ?? formation.aircraft / Math.max(1, formation.maxAircraft ?? formation.aircraft) * 100
+  return Math.max(0, Math.min(100, strength))
+}
+
 export function groundAttackProfile(formation: Pick<Squadron, 'role' | 'aircraftTypeId' | 'upgrades'>): GroundAttackProfile {
   return formation.role === 'bomber'
     ? { weapon: 'bomb', releaseRange: aircraftStrikeRange(formation), payloads: BOMBER_PAYLOADS }

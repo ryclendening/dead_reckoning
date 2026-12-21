@@ -205,7 +205,17 @@ function projectResult(result: RoundResult, ownIds: Set<string>, opponentIds: Se
       authorizedParticipant(exchange.attackerId, exchange.time) && authorizedParticipant(exchange.defenderId, exchange.time)).map((exchange, shotIndex) => {
         const defenderFrame = hasOpponent(exchange.defenderId) ? contactTracks.find(track => track.unitId === ownId(exchange.defenderId))?.frames
           .filter(frame => frame.time <= exchange.time && visualFrame(exchange.defenderId, frame.time)).at(-1) : undefined
+        const knownTarget = hasOpponent(exchange.defenderId)
+          ? input.enemyAssets.find(asset => localId(asset.id) === localId(exchange.defenderId) && !asset.hidden && asset.intel === 'confirmed')
+          : undefined
+        const ownStrikeAssessment = hasOwn(exchange.attackerId) ? exchange.strikeAssessment : undefined
+        const strikeAssessment = ownStrikeAssessment
+          ? hasOpponent(exchange.defenderId)
+            ? knownTarget ? { ...ownStrikeAssessment, planTargetHealth: knownTarget.health } : undefined
+            : ownStrikeAssessment
+          : undefined
         return { ...exchange, probability: undefined, numericalAssessment: undefined,
+          strikeAssessment,
           id: `replay-shot-${index}-${shotIndex}`,
           attackerId: authorizedParticipant(exchange.attackerId, exchange.time) ? ownId(exchange.attackerId) : 'hostile-aircraft',
           defenderId: ownId(exchange.defenderId),
