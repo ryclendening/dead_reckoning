@@ -925,7 +925,7 @@ function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,map
     {assignedBombingTargets.map(({assignment,index,asset})=><StrikeReleasePreview key={`bomb-release-${assignment.targetId}`} center={asset.position} range={groundAttackProfile(selected).releaseRange} label={`BOMB RELEASE ${index+1} · ${groundAttackProfile(selected).releaseRange} UNITS`}/>)}
     {displayedPlayerAssets.map(a=>{const chosen=a.id===selectedAssetId||phase==='deploy'&&a.id===placementId||phase==='plan'&&a.id===planningBaseId||phase==='execute'&&a.id===executionBaseId||phase==='adapt'&&a.id===economySelectionId;return a.kind==='base'||a.kind==='fob'||a.kind==='decoy'?<Runway key={a.id} asset={a} selected={chosen} onSelect={()=>selectFriendlyAsset(a)}/>:<Defense key={a.id} asset={a} executing={executing} enemy={false} selected={chosen} slide={phase==='plan'&&!lockedPlan&&a.kind==='aaa'} missiles={samStatusForPhase(a.id,phase,executionResult?.weaponEffects,seconds,a).remaining} onSelect={()=>selectFriendlyAsset(a)}/>})}
     {phase==='plan'||phase==='adapt'&&showResupplyAircraft ? <AirfieldAircraft key={phase}
-      rosterId={rosterId} onOpenBase={phase==='plan'&&!lockedPlan?onPlanningBaseSelect:undefined}
+      rosterId={rosterId} onOpenBase={phase==='plan'&&!lockedPlan||phase==='adapt'&&showResupplyAircraft?onPlanningBaseSelect:undefined}
       assets={playerAssets} squadrons={squadrons} selectedId={phase==='adapt'?economySelectionId:lockedPlan||routePlanningEnabled?selectedId:undefined}
       plannedIds={plannedFormationIds} repairIds={resupplyRepairIds} mode={phase==='adapt'?'service':lockedPlan?'review':'plan'}
       onSelect={phase==='adapt'?onEconomyFormationSelect:onPlanningFormationSelect}/> : null}

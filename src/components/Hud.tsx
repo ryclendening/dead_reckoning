@@ -74,9 +74,9 @@ export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot,
 
 export type PlanningStep = 'idle' | 'route'
 
-export function PlanningChitRail({squadrons,bases,activeBaseId,selectedId,reviewedIds,onSelect,onClose,requiredId}:{
+export function PlanningChitRail({squadrons,bases,activeBaseId,selectedId,reviewedIds,repairIds,onSelect,onClose,requiredId,serviceMode=false}:{
   squadrons:Squadron[]; bases:Asset[]; activeBaseId:string; selectedId?:string; reviewedIds:Set<string>
-  onSelect:(id:string)=>void; onClose:()=>void; requiredId?:string
+  repairIds?:ReadonlySet<string>; onSelect:(id:string)=>void; onClose:()=>void; requiredId?:string; serviceMode?:boolean
 }){
   const roster=useRef<HTMLDivElement>(null)
   useEffect(()=>{
@@ -85,10 +85,10 @@ export function PlanningChitRail({squadrons,bases,activeBaseId,selectedId,review
   const group=formationBaseGroups(squadrons,bases).find(item=>item.base.id===activeBaseId)
   if(!group)return null
   const flights=squadrons.filter(item=>item.aircraft>0&&group.formationIds.includes(item.id))
-  return <aside className="planning-roster" aria-label={`${airfieldLabel(group.base)} planning queue`}>
+  return <aside className="planning-roster" aria-label={`${airfieldLabel(group.base)} ${serviceMode?'aircraft':'planning'} list`}>
     <button type="button" aria-label="Close aircraft list" onClick={onClose}>{airfieldLabel(group.base)}<X/></button>
     <div ref={roster}>{flights.length ? flights.map(item=><FormationChip key={item.id} flight={item} showCount
-      selected={item.id===selectedId} cue={reviewedIds.has(item.id)?'planned':undefined}
+      selected={item.id===selectedId} cue={serviceMode?(repairIds?.has(item.id)?'repair':undefined):reviewedIds.has(item.id)?'planned':undefined}
       disabled={item.status==='trapped'||(requiredId!==undefined&&requiredId!==item.id)}
       onSelect={()=>onSelect(item.id)}/>) : <small>No aircraft</small>}</div>
   </aside>
