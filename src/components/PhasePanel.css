@@ -743,9 +743,10 @@
   border: 1px solid #d5ad62;
   border-radius: 4px;
   background: rgba(9, 15, 13, .96);
-  color: #f5d081;
+  color: #ff8178;
   box-shadow: 0 3px 10px #0009;
-  font: 750 10px/1.2 'Barlow Condensed', sans-serif;
+  font: 800 10px/1.15 'Barlow Condensed', sans-serif;
+  white-space: pre-line;
   text-align: center;
   pointer-events: none;
 }

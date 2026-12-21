@@ -124,7 +124,7 @@ function GroundSiteLabel({ asset, data, color, selected, assigned, action, strik
   const health = Math.round(data.health)
   const fraction = Math.max(0, Math.min(1, data.health / Math.max(1, data.maxHealth)))
   const label = asset.name ?? siteNames[asset.kind]
-  const description = `${data.title}, ${health} of ${data.maxHealth} HP${action ? `, ${action}` : ''}`
+  const description = `${data.title}, ${health} of ${data.maxHealth} HP${action ? `, ${action}` : ''}${strikeTip ? `, ${strikeTip.replace('\n', ' ')}` : ''}`
   const anchor = labelAnchor({ asset, belowBadge })
   const marker = <Html center position={slide ? [0, anchor[1], 0] : anchor}
     zIndexRange={selected ? [6, 6] : [5, 5]} style={{ pointerEvents: 'none' }}>
@@ -149,7 +149,7 @@ function GroundSiteLabel({ asset, data, color, selected, assigned, action, strik
           {action ? <span className="ground-site-action">{action}</span> : null}
         </>}
       </button>
-      {strikeTip ? <span className="ground-strike-tip" title="Conditional on release. Route threats, low fuel, or aircraft losses may prevent or reduce the strike.">{strikeTip}</span> : null}
+      {strikeTip ? <span className="ground-strike-tip">{strikeTip}</span> : null}
     </div>
   </Html>
   return slide ? <AaaSlide position={asset.position}>{marker}</AaaSlide> : marker

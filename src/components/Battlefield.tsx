@@ -919,7 +919,7 @@ function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,map
       const readyForStrike=routePlanningEnabled||plannedFormationIds.includes(selected.id)
       const estimateTarget=strikeAssigned?assignedStrike:bombIndex>=0?assignedBombingTargets[bombIndex]?.asset:undefined
       const strikeTip=enemy&&readyForStrike&&estimateTarget?.id===asset.id
-        ?`IF RELEASED · ${Math.min(Math.round(asset.health),groundAttackDamage(selected,asset.kind,groundAttackStrength(selected)))} DMG · ${Math.max(0,Math.round(asset.health)-groundAttackDamage(selected,asset.kind,groundAttackStrength(selected)))} HP LEFT`
+        ?`EST. DAMAGE\n−${Math.min(Math.round(asset.health),groundAttackDamage(selected,asset.kind,groundAttackStrength(selected)))}`
         :undefined
       return [{
         asset, data, action, strikeTip,
