@@ -20,6 +20,7 @@ interface SiteLabel {
   selected: boolean
   assigned: boolean
   action?: string
+  strikeTip?: string
   belowBadge: boolean
   slide?: boolean
   onSelect: () => void
@@ -67,7 +68,7 @@ export function GroundSiteLabels({ sites }: { sites: SiteLabel[] }) {
         id: site.asset.id,
         priority: site.selected || site.assigned ? 2 : site.action ? 1 : 0,
         model: { ...model, width: 12, height: 12 },
-        full: { x: projected.x, y: projected.y + (belowAircraftBadge(site) ? 16 : -7), width: 128, height: site.action ? 48 : 32 },
+        full: { x: projected.x, y: projected.y + (belowAircraftBadge(site) ? 16 : -7), width: site.strikeTip ? 210 : 128, height: site.strikeTip ? 72 : site.action ? 48 : 32 },
       }
     }).filter(anchor => inside(anchor.full, -18))
     const badges = sites.filter(belowAircraftBadge).map(site => {
@@ -115,7 +116,7 @@ export function GroundSiteLabels({ sites }: { sites: SiteLabel[] }) {
     compact={layout.compact} offset={layout.offsets.get(site.asset.id) ?? CENTER}/>)}</>
 }
 
-function GroundSiteLabel({ asset, data, color, selected, assigned, action, belowBadge, onSelect, compact, offset, slide }: SiteLabel & { compact: boolean; offset: Offset }) {
+function GroundSiteLabel({ asset, data, color, selected, assigned, action, strikeTip, belowBadge, onSelect, compact, offset, slide }: SiteLabel & { compact: boolean; offset: Offset }) {
   const [x, y] = offset
   const labelY = belowAircraftBadge({ asset, belowBadge }) ? 16 : -7
   const Icon = siteIcons[asset.kind]
@@ -146,6 +147,7 @@ function GroundSiteLabel({ asset, data, color, selected, assigned, action, below
           {action ? <span className="ground-site-action">{action}</span> : null}
         </>}
       </button>
+      {strikeTip ? <span className="ground-strike-tip" title="Conditional on release. Route threats, low fuel, or aircraft losses may prevent or reduce the strike.">{strikeTip}</span> : null}
     </div>
   </Html>
   return slide ? <AaaSlide position={asset.position}>{marker}</AaaSlide> : marker
