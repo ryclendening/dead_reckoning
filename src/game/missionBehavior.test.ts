@@ -1,6 +1,8 @@
 import {describe,expect,it} from 'vitest'
 import {createMatch,enemyBaseFor} from './data'
 import {createRoundSimulation,resolveRound} from './engine'
+import {deriveRecoveryPlanningView} from './forwardBasing'
+import {mapProtectOrder,mapProtectRadii} from './mapPlanning'
 import {generateRouteTemplate,protectOrbit} from './routeTemplates'
 import {createScenario} from './scenarios'
 import type {Point} from './types'
@@ -207,6 +209,34 @@ describe('mission-based aircraft behavior',()=>{
     expect(frames.at(-1)).toMatchObject({mode:'recovered',position:home.position})
     expect(frames.at(-1)!.traveledDistance).toBeGreaterThan(39)
     expect(frames.at(-1)!.traveledDistance).toBeLessThanOrEqual(40.001)
+  })
+
+  it.each(['forward-patrol','defensive-cap'] as const)('flies a complete %s circuit and plotted return at the planning edge',mission=>{
+    const state=createScenario('fob-recovery')
+    const bounds=state.world.presentationBounds
+    const home:Point=[bounds.maxX-8,0]
+    const station:Point=[bounds.maxX-1,0]
+    const returnVia:Point=[bounds.maxX,2]
+    state.playerAssets=state.playerAssets.map(asset=>asset.id==='p-base'?{...asset,position:home}:asset)
+    const fighter=state.squadrons.find(squadron=>squadron.id==='viper')!
+    const ingress=[home,station]
+    const order={...fighter,mission,routeIngress:ingress,route:ingress,plannedRecoveryFieldId:'p-base',recoveryWaypoints:[returnVia]}
+    if(mission==='defensive-cap')expect(mapProtectRadii(state,order,station)).toContain(1)
+    const planned=mission==='defensive-cap'?mapProtectOrder(state,order,station,1)!
+      :{...order,route:generateRouteTemplate({template:mission,ingress,maxDistance:40,bounds}).route}
+    const {route}=planned
+    state.squadrons=state.squadrons.map(squadron=>squadron.id===order.id?{...planned,sortieOrdered:true}:squadron)
+    expect(deriveRecoveryPlanningView(state,order.id,route,40)?.valid).toBe(true)
+
+    const result=resolveRound(state)
+    const frames=result.unitTracks.find(track=>track.unitId===order.id)!.frames
+    const circuit=route.slice(ingress.length)
+    expect(circuit.length).toBeGreaterThan(0)
+    expect(circuit.every(([x,z])=>frames.some(frame=>
+      frame.mode==='following-route'&&frame.position[0]===x&&frame.position[1]===z,
+    ))).toBe(true)
+    expect(frames).toContainEqual(expect.objectContaining({mode:'recovering',position:returnVia}))
+    expect(frames.at(-1)).toMatchObject({mode:'recovered',position:home})
   })
 
   it('breaks a CAP chase when the target leaves the defended area',()=>{
