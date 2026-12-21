@@ -916,7 +916,7 @@ function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,map
       const strikeAssigned=enemy&&asset.id===assignedStrike?.id
       const targeting=enemy&&selectingGroundTarget&&asset.intel==='confirmed'
       const action=strikeAssigned?'Strike set':bombIndex>=0?`Bomb ${bombIndex+1}`:targeting?selected.role==='bomber'?'Bomb':'Strike':undefined
-      const readyForStrike=plannedFormationIds.includes(selected.id)
+      const readyForStrike=routePlanningEnabled||plannedFormationIds.includes(selected.id)
       const estimateTarget=strikeAssigned?assignedStrike:bombIndex>=0?assignedBombingTargets[bombIndex]?.asset:undefined
       const strikeTip=enemy&&readyForStrike&&estimateTarget?.id===asset.id
         ?`IF RELEASED · ${Math.min(Math.round(asset.health),groundAttackDamage(selected,asset.kind,groundAttackStrength(selected)))} DMG · ${Math.max(0,Math.round(asset.health)-groundAttackDamage(selected,asset.kind,groundAttackStrength(selected)))} HP LEFT`
