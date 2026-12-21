@@ -820,6 +820,32 @@
 .ground-site-label[data-compact="true"] svg { position: relative; width: 14px; height: 14px; }
 .ground-site-label[data-compact="true"][data-assigned="true"]::before { border-color: #f0ce86; }
 .ground-site-label[data-assigned="true"] { border-color: #f0ce86; }
+.ground-site-label[data-radar-linked="true"] {
+  --radar-link-color: #75cfff;
+  border-color: var(--radar-link-color);
+  border-style: dashed;
+}
+.ground-site-label[data-compact="true"][data-radar-linked="true"]::before {
+  border-color: var(--radar-link-color);
+  border-style: dashed;
+}
+.ground-site-radar-link {
+  position: absolute;
+  z-index: 1;
+  top: -7px;
+  left: -7px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--radar-link-color);
+  border-radius: 50%;
+  color: var(--radar-link-color);
+  background: var(--glass);
+  pointer-events: none;
+}
+.ground-site-label[data-compact="true"] .ground-site-radar-link { top: 0; left: 0; }
+.ground-site-label .ground-site-radar-link svg { width: 10px; height: 10px; }
 .ground-site-damage-dot {
   position: absolute;
   top: 5px;

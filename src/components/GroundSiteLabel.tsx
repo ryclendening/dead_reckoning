@@ -1,7 +1,7 @@
 import { AaaSlide } from './AaaSlide'
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { Crosshair, Flag, Plane, Radar, Shield, Target } from 'lucide-react'
+import { Crosshair, Flag, Link2, Plane, Radar, Shield, Target } from 'lucide-react'
 import { useRef, useState, type CSSProperties } from 'react'
 import { OrthographicCamera, Vector3 } from 'three'
 import type { Asset } from '../game/types'
@@ -19,6 +19,7 @@ interface SiteLabel {
   color: string
   selected: boolean
   assigned: boolean
+  radarLinked: boolean
   action?: string
   strikeTip?: string
   belowBadge: boolean
@@ -117,14 +118,14 @@ export function GroundSiteLabels({ sites }: { sites: SiteLabel[] }) {
     compact={layout.compact} zoomed={layout.zoomed} offset={layout.offsets.get(site.asset.id) ?? CENTER}/>)}</>
 }
 
-function GroundSiteLabel({ asset, data, color, selected, assigned, action, strikeTip, belowBadge, onSelect, compact, zoomed, offset, slide }: SiteLabel & { compact: boolean; zoomed: boolean; offset: Offset }) {
+function GroundSiteLabel({ asset, data, color, selected, assigned, radarLinked, action, strikeTip, belowBadge, onSelect, compact, zoomed, offset, slide }: SiteLabel & { compact: boolean; zoomed: boolean; offset: Offset }) {
   const [x, y] = offset
   const labelY = belowAircraftBadge({ asset, belowBadge }) ? 16 : -7
   const Icon = siteIcons[asset.kind]
   const health = Math.round(data.health)
   const fraction = Math.max(0, Math.min(1, data.health / Math.max(1, data.maxHealth)))
   const label = asset.name ?? siteNames[asset.kind]
-  const description = `${data.title}, ${health} of ${data.maxHealth} HP${action ? `, ${action}` : ''}${strikeTip ? `, ${strikeTip.replace('\n', ' ')}` : ''}`
+  const description = `${data.title}, ${health} of ${data.maxHealth} HP${radarLinked ? ', radar linked' : ''}${action ? `, ${action}` : ''}${strikeTip ? `, ${strikeTip.replace('\n', ' ')}` : ''}`
   const anchor = labelAnchor({ asset, belowBadge })
   const marker = <Html center position={slide ? [0, anchor[1], 0] : anchor}
     zIndexRange={selected ? [6, 6] : [5, 5]} style={{ pointerEvents: 'none' }}>
@@ -135,10 +136,11 @@ function GroundSiteLabel({ asset, data, color, selected, assigned, action, strik
       }}/> : null}
       <button type="button" className="ground-site-label"
         data-selected={selected} data-assigned={assigned} aria-pressed={selected || assigned}
-        data-compact={compact} data-critical={fraction <= .3}
+        data-compact={compact} data-critical={fraction <= .3} data-radar-linked={radarLinked}
         style={{ '--site-color': color } as CSSProperties} aria-label={description} title={description}
         onPointerDown={event => event.stopPropagation()}
         onClick={event => { event.stopPropagation(); onSelect() }}>
+        {radarLinked ? <span className="ground-site-radar-link" aria-hidden="true"><Link2/></span> : null}
         {compact ? <>
           <Icon aria-hidden="true"/>
           {zoomed ? <span className="ground-site-mini-health" aria-hidden="true"><i style={{ width: `${fraction * 100}%` }}/></span>

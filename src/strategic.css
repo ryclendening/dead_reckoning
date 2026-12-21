@@ -201,7 +201,7 @@
 }
 .map-tools > details > summary::-webkit-details-marker { display: none; }
 .map-tools > details[open] > summary { background: #173a43; }
-.game-frame .map-tools > .defense-map-toggle[aria-pressed="true"] { background: #173a43; color: var(--readout); }
+.game-frame .map-tools > .map-layer-toggle[aria-pressed="true"] { background: #173a43; color: var(--readout); }
 .defense-site-detail { display: block; color: var(--readout); line-height: 1.4; }
 .deployment-panel > .defense-site-detail { margin: 0 0 8px; }
 .map-tools > details svg, .map-tools > button svg { width: 14px; height: 14px; flex: none; }
@@ -236,7 +236,7 @@
 
 .map-tools > details > summary { border-radius: inherit; }
 .map-tools > details[open] > summary { color: var(--readout); }
-.game-frame .map-tools > .defense-map-toggle[aria-pressed="true"] { border-color: #458b97; }
+.game-frame .map-tools > .map-layer-toggle[aria-pressed="true"] { border-color: #458b97; }
 @media (max-width: 480px) {
   .map-tools > details > summary, .game-frame .map-tools > button { padding: 0 7px; font-size: 12px; gap: 3px; }
   .phase-execute .map-tools > :is(details, button) > summary svg, .phase-execute .map-tools > button svg { display: none; }
