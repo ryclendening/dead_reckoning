@@ -1,4 +1,4 @@
-import { aaaDestinationValidator } from '../game/aaaRelocation'
+import { AAA_RELOCATION_ENABLED, aaaDestinationValidator } from '../game/aaaRelocation'
 import { sidePlanningContext } from '../game/sideContext'
 import { validProtectRadius } from '../game/missionResponsibility'
 import { campaignEnemyStart, ONLINE_SPACED_START_REGION, ONLINE_START_SEPARATION } from '../game/campaignLayout'
@@ -75,7 +75,7 @@ export function playerView(game: OnlineMatch, index: SeatIndex): OnlineView {
   const { cpu: _cpu, seed: _seed, world, ...match } = seat.match
   return {
     match: {
-      ...match, seed: 0,
+      ...match, seed: 0, aaaMove: AAA_RELOCATION_ENABLED ? match.aaaMove : undefined,
       world: { seed: 0, startRegionId: world.startRegionId, friendlyTerritory: world.friendlyTerritory,
         bounds: world.presentationBounds, presentationBounds: world.presentationBounds,
         terrain:terrainKnownWithin(world.terrain,match.mappedAreas,2.65,friendlyTerritoryForAssets(world.friendlyTerritory,match.playerAssets)) },

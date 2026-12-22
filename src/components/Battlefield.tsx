@@ -186,7 +186,9 @@ void main(){
   // Keep the uncharted shroud translucent so ridgelines and coasts still read.
   float uncharted=0.60+(cloud-0.5)*0.19;
   float surveyedShade=0.21+(cloud-0.5)*0.05;
-  float alpha=mix(mix(uncharted,surveyedShade,surveyed),0.0,clearArea);
+  // Keep live observations clear enough to read while retaining a faint cool
+  // veil, which avoids a bright daylight-looking patch beneath an aircraft.
+  float alpha=mix(mix(uncharted,surveyedShade,surveyed),0.12,clearArea);
   vec3 mist=mix(vec3(0.036,0.062,0.082),vec3(0.13,0.18,0.21),cloud);
   gl_FragColor=vec4(mist,alpha);
 }`
@@ -262,8 +264,8 @@ void main() {
     * (1.0 - smoothstep(0.013, 0.013 + pixel, markAngle));
 
   float highlight = max(tick * 0.50, sweep * max(beam, lip));
-  vec3 green = mix(vec3(0.24, 0.68, 0.43), vec3(0.60, 0.91, 0.69), highlight);
-  float opacity = base + sweep * (0.14 + 0.14 * beam + 0.16 * lip) + tick * 0.21;
+  vec3 green = mix(vec3(0.24, 0.68, 0.43), vec3(0.68, 1.0, 0.82), highlight);
+  float opacity = base + sweep * (0.19 + 0.19 * beam + 0.20 * lip) + tick * 0.21;
   gl_FragColor = vec4(green, antialias * opacity);
 }`
 
@@ -978,7 +980,15 @@ function BattlefieldScene({online,rosterId,searchZone,squadrons,assets,playerAss
     const fixedEnd=editingReturn||fixedTransitEnd||fixedProtectEnd||selected.mission==='base-strike'
     const limit=editingReturn?MAX_RECOVERY_WAYPOINTS+2:fixedEnd?7:selected.role==='bomber'?12:6
     if(draft.current.length>=limit||(fixedEnd&&draft.current.length<2))return
-    const next=fixedEnd?[...draft.current.slice(0,-1),point,draft.current.at(-1)!]:[...draft.current,point]
+    const bomberReleaseIndices=selected.role==='bomber'&&!editingReturn
+      ?new Set((selected.bombingTargets??[]).map(target=>target.routeIndex))
+      :undefined
+    const lastReleaseIndex=bomberReleaseIndices?.size
+      ?Math.max(...bomberReleaseIndices)
+      :undefined
+    const next=selected.role==='bomber'&&!editingReturn&&lastReleaseIndex!==undefined
+      ?[...draft.current.slice(0,lastReleaseIndex),point,...draft.current.slice(lastReleaseIndex)]
+      :fixedEnd?[...draft.current.slice(0,-1),point,draft.current.at(-1)!]:[...draft.current,point]
     applyDraft(next)
   }
   const mapMove=(event:ThreeEvent<PointerEvent>)=>{
@@ -986,11 +996,12 @@ function BattlefieldScene({online,rosterId,searchZone,squadrons,assets,playerAss
     const next=snapToHex(mapPoint(event))
     setConstructionHover(current=>current?.[0]===next[0]&&current?.[1]===next[1]?current:next)
   }
+  const bomberReleaseIndices=new Map((selected.bombingTargets??[]).map((target,index)=>[target.routeIndex,index+1]))
   const editableWaypoints=editingReturn?(recoveryRoute??[]).slice(1,-1).map((position,index)=>({position,routeIndex:index+1,label:`R${index+1}`,release:false}))
     :!roleEditsWaypoints||selected.protectedTargetId?[]
     :selected.mission==='base-strike'?selected.routeIngress.slice(1).map((position,index,array)=>({position,routeIndex:index+1,label:index===array.length-1?'S':String(index+1),release:index===array.length-1}))
     :selected.routeIngress.slice(1,fixedTransitEnd||fixedProtectEnd&&protectIndex===undefined?-1:undefined)
-      .map((position,index)=>({position,routeIndex:index+1,label:fixedProtectEnd&&index+1===protectIndex?'P':String(index+1),release:false}))
+      .map((position,index)=>({position,routeIndex:index+1,label:bomberReleaseIndices.has(index+1)?`B${bomberReleaseIndices.get(index+1)}`:fixedProtectEnd&&index+1===protectIndex?'P':String(index+1),release:bomberReleaseIndices.has(index+1)}))
   return <AircraftSilhouette value={silhouette}>
     <CameraRig phase={phase} friendlyTerritory={resolvedTerritory} planningBounds={resolvedPlanningBounds} presentationBounds={resolvedPresentationBounds} focusPoint={cameraFocus} focusRequestKey={focusRequestKey} focusZoom={focusZoom} followKey={followId} poseMemory={poseMemory}/>
     <color attach="background" args={['#101b20']}/><fog attach="fog" args={['#101b20',34,60]}/>

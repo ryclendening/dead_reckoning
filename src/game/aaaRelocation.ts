@@ -3,13 +3,15 @@ import { axialToPoint, HEX_ROW, snapToHex } from './hex'
 import { constructionPlacementValidator } from './sideEconomy'
 import { sidePlanningContext, type SidePlanningContext } from './sideContext'
 import { friendlyTerritoryForAssets, territoryRegions } from './territory'
+import { GAMEPLAY_FEATURES } from './featureFlags'
 import type { AaaMove, Asset, MatchState, Point } from './types'
 
 export const AAA_MOVE_RANGE = 2
+export const AAA_RELOCATION_ENABLED = GAMEPLAY_FEATURES.aaaRelocation
 const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
 export function canMoveAaa(asset: Asset, phase: MatchState['phase'], round: number) {
-  return phase === 'plan' && round > 1 && asset.kind === 'aaa' && isOperationalSite(asset)
+  return AAA_RELOCATION_ENABLED && phase === 'plan' && round > 1 && asset.kind === 'aaa' && isOperationalSite(asset)
 }
 
 function aaaMoveAreas(context: SidePlanningContext, battery: Asset) {
@@ -61,7 +63,7 @@ export function legalAaaDestinations(context: SidePlanningContext, assetId: stri
 }
 
 export function moveAaa(assets: Asset[], move: AaaMove | undefined) {
-  if (!move) return assets
+  if (!AAA_RELOCATION_ENABLED || !move) return assets
   return assets.map(asset => asset.kind === 'aaa' && asset.id === move.assetId ? { ...asset, position: [...move.position] as Point } : asset)
 }
 

@@ -29,6 +29,12 @@ export interface AircraftConfiguration { aircraftTypeId?: string; role: Role; up
 export const aircraftSpeed = (aircraft: AircraftConfiguration) => modifiedStat(aircraft, 'aircraft.speed', aircraftType(aircraft.aircraftTypeId, aircraft.role).speed)
 export const aircraftRange = (aircraft: AircraftConfiguration) => modifiedStat(aircraft, 'aircraft.range', aircraftType(aircraft.aircraftTypeId, aircraft.role).range)
 export const aircraftSensorRange = (aircraft: AircraftConfiguration) => modifiedStat(aircraft, 'aircraft.sensorRange', aircraftType(aircraft.aircraftTypeId, aircraft.role).sensorRange)
+export function effectiveSensorRange(aircraft: AircraftConfiguration & { strength?: number; aircraft: number; maxAircraft?: number; initialAircraft?: number }) {
+  const capacity = aircraft.maxAircraft ?? aircraft.initialAircraft ?? aircraft.aircraft
+  const strength = aircraft.strength ?? aircraft.aircraft / Math.max(1, capacity) * 100
+  const strengthFraction = Math.max(0, Math.min(1, strength / 100))
+  return aircraftSensorRange(aircraft) * (.68 + .32 * strengthFraction)
+}
 /** Strike standoff is formation-specific so future range upgrades can modify it independently of flight range. */
 export const aircraftStrikeRange = (aircraft: AircraftConfiguration) => modifiedStat(aircraft, 'aircraft.strikeRange', aircraft.role === 'bomber' ? 2 : 6)
 

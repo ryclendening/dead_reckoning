@@ -1,11 +1,11 @@
 import type { Point, Role, Squadron } from './types'
+import { effectiveSensorRange } from './aircraftTypes'
 
 export const DEFENSIVE_CAP_RESPONSIBILITY_RADIUS=4.5
 export const MIN_PROTECT_RADIUS=.75
 export const clampProtectRadius=(radius:number)=>Math.min(DEFENSIVE_CAP_RESPONSIBILITY_RADIUS,Math.max(MIN_PROTECT_RADIUS,radius))
 export const validProtectRadius=(radius:unknown):radius is number=>typeof radius==='number'&&Number.isFinite(radius)&&radius===clampProtectRadius(radius)
 export const DEFENSIVE_CAP_PURSUIT_BUFFER=.35
-export const FORWARD_PATROL_RESPONSIBILITY_HALF_WIDTH=2.5
 
 export function protectTargetSelectionFor(action:'mission'|'formation'|'exit',mission?:Squadron['mission']){
   return action==='mission'&&mission==='defensive-cap'
@@ -50,8 +50,9 @@ export function fighterResponsibilityFor(squadron:Squadron,protectedPosition?:Po
     return center?{kind:'circle',center:[...center],radius:squadron.protectRadius??DEFENSIVE_CAP_RESPONSIBILITY_RADIUS}:undefined
   }
   if(squadron.mission==='forward-patrol'&&squadron.route.length>=2){
+    // Radar-contact responsibility follows the fighter's effective detection radius.
     // The committed route includes approach and station. Recovery is separate.
-    return {kind:'corridor',path:squadron.route,halfWidth:FORWARD_PATROL_RESPONSIBILITY_HALF_WIDTH}
+    return {kind:'corridor',path:squadron.route,halfWidth:effectiveSensorRange(squadron)}
   }
   return undefined
 }

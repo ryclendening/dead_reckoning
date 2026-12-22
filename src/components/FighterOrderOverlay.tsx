@@ -150,7 +150,7 @@ function PatrolCorridor({ path, halfWidth, approach, showLabels }: {
       <Line points={arrows} segments color={PATROL_ROUTE_COLOR} transparent lineWidth={2.4} renderOrder={10} {...flightLineLayer}/>
     </> : null}
     {showLabels ? <>
-      <OrderLabel point={patrolLabel} kind="patrol" title="Forward Patrol" detail="Chase visual contacts"/>
+      <OrderLabel point={patrolLabel} kind="patrol" title="Forward Patrol" detail="Chase radar contacts"/>
     </> : null}
   </>
 }

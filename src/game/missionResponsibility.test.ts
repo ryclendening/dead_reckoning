@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {DEFENSIVE_CAP_PURSUIT_BUFFER,DEFENSIVE_CAP_RESPONSIBILITY_RADIUS,FORWARD_PATROL_RESPONSIBILITY_HALF_WIDTH,capMayContinuePursuit,estimateEscortCoverage,escortCoverageLabel,fighterIsResponsibleFor,fighterResponsibilityFor,mayContinueMissionPursuit,nearestResponsibleContact,preferredObjectiveThreat,protectTargetSelectionFor,protectThreatPriority,responsibilityContains} from './missionResponsibility'
+import {DEFENSIVE_CAP_PURSUIT_BUFFER,DEFENSIVE_CAP_RESPONSIBILITY_RADIUS,capMayContinuePursuit,estimateEscortCoverage,escortCoverageLabel,fighterIsResponsibleFor,fighterResponsibilityFor,mayContinueMissionPursuit,nearestResponsibleContact,preferredObjectiveThreat,protectTargetSelectionFor,protectThreatPriority,responsibilityContains} from './missionResponsibility'
 import type {MissionId,Point,Squadron} from './types'
 
 const fighter=(mission:MissionId,route:Point[],routeIngress=route):Squadron=>({id:'fighter',callsign:'TEST',role:'fighter',mission,aircraft:4,maxAircraft:4,damaged:0,readiness:100,ammo:100,route,routeIngress})
@@ -54,12 +54,15 @@ describe('mission responsibility',()=>{
     expect(capMayContinuePursuit(squadron,[edge+DEFENSIVE_CAP_PURSUIT_BUFFER+.001,0])).toBe(false)
   })
 
-  it('uses the complete multi-segment Forward Patrol route with an inclusive 2.5-unit corridor',()=>{
+  it('uses the complete multi-segment Forward Patrol route with a corridor matching sensor range',()=>{
     const squadron=fighter('forward-patrol',[[0,0],[5,0],[5,5]])
-    expect(FORWARD_PATROL_RESPONSIBILITY_HALF_WIDTH).toBe(2.5)
+    const area=fighterResponsibilityFor(squadron)!
+    expect(area.kind).toBe('corridor')
+    const halfWidth=area.kind==='corridor'?area.halfWidth:0
+    expect(halfWidth).toBe(4.2)
     expect(fighterIsResponsibleFor(squadron,[2.5,2.5])).toBe(true)
     expect(fighterIsResponsibleFor(squadron,[7.5,4])).toBe(true)
-    expect(fighterIsResponsibleFor(squadron,[7.501,4])).toBe(false)
+    expect(fighterIsResponsibleFor(squadron,[9.201,4])).toBe(false)
   })
 
   it('covers the outbound approach and station, with the same edge for an ongoing pursuit',()=>{
@@ -69,12 +72,13 @@ describe('mission responsibility',()=>{
     }
     const area=fighterResponsibilityFor(squadron)!
     expect(area.kind).toBe('corridor')
+    const halfWidth=area.kind==='corridor'?area.halfWidth:0
     expect(fighterIsResponsibleFor(squadron,[1,-2.5])).toBe(true)
-    expect(mayContinueMissionPursuit(squadron,[1,-2.51])).toBe(false)
+    expect(mayContinueMissionPursuit(squadron,[1,-halfWidth-.01])).toBe(false)
     expect(fighterIsResponsibleFor(squadron,[0,8])).toBe(false)
     expect(fighterIsResponsibleFor(squadron,[5,1])).toBe(true)
-    expect(mayContinueMissionPursuit(squadron,[5,1+FORWARD_PATROL_RESPONSIBILITY_HALF_WIDTH-.01])).toBe(true)
-    expect(mayContinueMissionPursuit(squadron,[5,1+FORWARD_PATROL_RESPONSIBILITY_HALF_WIDTH+.01])).toBe(false)
+    expect(mayContinueMissionPursuit(squadron,[5,1+halfWidth-.01])).toBe(true)
+    expect(mayContinueMissionPursuit(squadron,[5,1+halfWidth+.01])).toBe(false)
   })
 
   it('anchors Protect on a chosen point or a supplied moving-flight position',()=>{

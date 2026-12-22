@@ -13,7 +13,7 @@ import { patrolLoopStart, validateGroundStrikeOrder, validateStrikeGeometry, val
 import { GROUND_ATTACK_IMPACT_SECONDS, groundAttackDamage, groundAttackStrength } from './strikeRules'
 import { facingAfterMove, headingAngle } from './heading'
 import { aircraftAtStrength, EXECUTION_SECONDS, MAX_FLIGHT_DISTANCE, flightRangeFor, flightSpeedFor, missionDistance, routeDistance } from './flightRules'
-import { aircraftSensorRange, aircraftType } from './aircraftTypes'
+import { aircraftType, effectiveSensorRange as sensorRangeForAircraft } from './aircraftTypes'
 import { routeFuelCost, segmentFuelCost, terrainKnownWithin } from './terrain'
 import { friendlyTerritoryForAssets } from './territory'
 import { groundObservationRange, siteObservationRange } from './siteObservation'
@@ -54,7 +54,7 @@ function confirmedDamageTargets(formations:Array<{id:string}>,sequences:CombatSe
   return new Set(sequences.flatMap(sequence=>sequence.exchanges.filter(exchange=>exchange.hit&&exchange.damage>0&&ids.has(exchange.defenderId)).map(exchange=>exchange.defenderId)))
 }
 const sortieCondition=(s:Pick<Squadron,'role'|'readiness'|'ammo'>,inactive:boolean)=>({readiness:inactive?s.readiness:Math.max(25,s.readiness-(s.role==='fighter'?12:7)),ammo:inactive?s.ammo:Math.max(0,s.ammo-(s.role==='fighter'?28:8))})
-export const effectiveSensorRange=(sq:Pick<Squadron,'role'|'aircraftTypeId'|'upgrades'> & {strength?:number;aircraft:number;maxAircraft:number})=>aircraftSensorRange(sq)*(.68+.32*clamp(strengthOf(sq)/100))
+export const effectiveSensorRange=(sq:Pick<Squadron,'role'|'aircraftTypeId'|'upgrades'> & {strength?:number;aircraft:number;maxAircraft:number})=>sensorRangeForAircraft(sq)
 const ensureRecovery=(route:Point[],base:Point)=>route.length>1&&distance(route.at(-1)!,base)<.35?route:[...route,base]
 const sampleRoute=(route:Point[],step=1.15)=>{
   const samples:Point[]=[]

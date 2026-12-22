@@ -38,7 +38,7 @@ export function settleCpuRound(state: MatchState, result: RoundResult): MatchSta
   cpu.outcomes=[...(cpu.outcomes??[]),...(cpu.plan?.orders.filter(o=>o.sortieOrdered!==false&&!report.recoveryOutcomes?.some(r=>r.formationId===o.id&&(r.reason==='not-launched'||r.outcome==='trapped'))).map(o=>({round:result.round,formationId:o.id,mission:o.mission,targetId:o.strikeTargetId??o.bombingTargets?.[0]?.targetId,recovered:recovered.has(o.id),damage:recovered.has(o.id)?Math.max(0,(o.strength??100)-(result.enemyFlights.find(f=>f.id===o.id)?.strength??o.strength??100)):undefined}))??[])].slice(-12)
   cpu.searchIndex += 1
   cpu.traffic = [...cpu.traffic.filter(contact => result.round - contact.observedRound < 2), ...report.traffic].slice(-32)
-  cpu.logistics += modifiedStat(state.enemyAssets.find(a=>a.kind==='base'),'economy.baseIncome',LOGISTICS_EFFECTS.baseIncome) + report.sites.filter(site => !priorIds.has(site.id)).length * LOGISTICS_EFFECTS.intelRecovery + (report.confirmedKills??0)
+  cpu.logistics += modifiedStat(state.enemyAssets.find(a=>a.kind==='base'),'economy.baseIncome',LOGISTICS_EFFECTS.baseIncome) + report.sites.filter(site => !priorIds.has(site.id)).length * LOGISTICS_EFFECTS.intelRecovery + (report.confirmedKills??0) * LOGISTICS_EFFECTS.confirmedEnemyAircraft
   cpu.mappedAreas = [...(cpu.mappedAreas ?? [])]
   for (const point of report.mappedAreas ?? []) if (!cpu.mappedAreas.some(p => Math.hypot(p[0]-point[0],p[1]-point[1]) < 1)) cpu.mappedAreas.push(point)
   cpu.lastSettledRound = result.round

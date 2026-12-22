@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { legalAaaDestinations, validateAaaMove } from './aaaRelocation'
+import { AAA_RELOCATION_ENABLED, legalAaaDestinations, moveAaa, validateAaaMove } from './aaaRelocation'
 import { groundStrikeTargets } from './campaign'
 import { planAaaMove } from './cpu/placement'
 import { prepareCpuRound } from './cpu/planner'
@@ -36,7 +36,7 @@ function fixture(): MatchState {
   }
 }
 
-describe('AAA relocation', () => {
+describe.skipIf(!AAA_RELOCATION_ENABLED)('AAA relocation mechanics when enabled', () => {
   it('accepts only an operational friendly AAA and a different legal hex in Plan from round two', () => {
     const state = fixture()
     expect(validateAaaMove(state, move)).toBeUndefined()
@@ -138,6 +138,14 @@ describe('AAA relocation', () => {
   })
 })
 
+describe.skipIf(AAA_RELOCATION_ENABLED)('AAA relocation feature flag', () => {
+  it('keeps friendly batteries fixed and rejects queued moves while disabled', () => {
+    const state = fixture()
+    expect(validateAaaMove(state, move)).toBeDefined()
+    expect(moveAaa(state.playerAssets, move).find(asset => asset.id === move.assetId)?.position).toEqual(oldPosition)
+  })
+})
+
 function oldReport(): { state: MatchState; actual: Point; reported: Point } {
   const state = fixture()
   const actual: Point = [12, 0], reported: Point = [10, 0]
@@ -202,6 +210,12 @@ describe('last known AAA position', () => {
 
     const settled = resolveOnlineRound(seats, 77)
     const attackResult = settled[attacker].lastResult!, defenseResult = settled[attacker === 0 ? 1 : 0].lastResult!
+    if (!AAA_RELOCATION_ENABLED) {
+      expect(defenseResult.groundReplay?.friendlyAtStart[1].position).toEqual(battery.position)
+      expect(attackResult.groundReplay?.knownEnemyAtStart[0].position).toEqual(battery.position)
+      expect(settled[attacker].enemyAssets[0].position).toEqual(battery.position)
+      return
+    }
     expect(defenseResult.groundReplay?.friendlyAtStart[1].position).toEqual(position)
     expect(attackResult.groundReplay?.knownEnemyAtStart[0].position).toEqual(battery.position)
     expect(projectOnlineGroundReplay(attackResult, 0)?.enemyAssets[0].position).toEqual(battery.position)

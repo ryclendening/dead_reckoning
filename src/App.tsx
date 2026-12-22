@@ -399,7 +399,20 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
       setRouteNotice('Keep the route inside the planning map.')
       return false
     }
-    const candidate={...squadron,route,routeIngress:withOrigin,
+    let bombingTargets=squadron.bombingTargets
+    if(squadron.role==='bomber'&&bombingTargets?.length&&withOrigin.length!==squadron.routeIngress.length){
+      const releaseIndex=Math.max(...bombingTargets.map(target=>target.routeIndex))
+      if(withOrigin.length===squadron.routeIngress.length+1){
+        bombingTargets=bombingTargets.map(target=>target.routeIndex>=releaseIndex?{...target,routeIndex:target.routeIndex+1}:target)
+      }else if(withOrigin.length===squadron.routeIngress.length-1){
+        const same=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.001
+        const removedIndex=squadron.routeIngress.findIndex((_point,index)=>index>0
+          &&squadron.routeIngress.slice(0,index).every((point,i)=>same(point,withOrigin[i]))
+          &&squadron.routeIngress.slice(index+1).every((point,i)=>same(point,withOrigin[index+i])))
+        if(removedIndex>=0)bombingTargets=bombingTargets.map(target=>target.routeIndex>removedIndex?{...target,routeIndex:target.routeIndex-1}:target)
+      }
+    }
+    const candidate={...squadron,route,routeIngress:withOrigin,bombingTargets,
       protectedPoint:squadron.mission==='defensive-cap'&&withOrigin.length>1?withOrigin.at(-1):undefined}
     if(route.length>=2){
       const next={...match,squadrons:match.squadrons.map(s=>s.id===candidate.id?candidate:s)}
@@ -445,10 +458,15 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
   const undoWaypoint=undoRoute?()=>{
     if(editingReturn)setReturnWaypoints(undoRoute.slice(1,-1))
     else if(selected.role==='bomber'){
-      const lastRouteIndex=selected.routeIngress.length-1
-      const assigned=selected.bombingTargets?.find(target=>target.routeIndex===lastRouteIndex)
-      if(assigned)stagePlanningOrder(removeBombingTarget(selected,assigned.targetId))
-      else setRoute(undoRoute)
+      const releaseIndices=new Set((selected.bombingTargets??[]).map(target=>target.routeIndex))
+      let waypointIndex=selected.routeIngress.length-1
+      while(waypointIndex>0&&releaseIndices.has(waypointIndex))waypointIndex--
+      if(waypointIndex>0)setRoute(selected.routeIngress.filter((_point,index)=>index!==waypointIndex))
+      else {
+        const lastTarget=selected.bombingTargets?.at(-1)
+        if(lastTarget)stagePlanningOrder(removeBombingTarget(selected,lastTarget.targetId))
+        else setRoute(undoRoute)
+      }
     }
     else setRoute(undoRoute)
   }:undefined

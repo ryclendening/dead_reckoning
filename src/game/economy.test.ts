@@ -18,7 +18,7 @@ describe('logistics economy', () => {
     const result = { ...resultFor(state), enemyLosses: 5, intelReports: [recoveredReport(), { ...recoveredReport(), id: 'intel-2', assetId: 'e-sam' }] }
     expect(state.logistics).toBe(14)
     expect(state.cpu?.logistics).toBe(14)
-    expect(deriveLogisticsIncome(state, result)).toEqual({ base: 8, intel: 4, enemyAircraft: 5, total: 17 })
+    expect(deriveLogisticsIncome(state, result)).toEqual({ base: 8, intel: 4, enemyAircraft: 7.5, total: 19.5 })
   })
 
   it('settles a committed round once and records only the current Adapt statement', () => {

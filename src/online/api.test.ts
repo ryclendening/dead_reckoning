@@ -8,6 +8,7 @@ import { deriveRecoveryPlanningView } from '../game/forwardBasing'
 import { flightRangeFor } from '../game/flightRules'
 import { CAMPAIGN_ROUND_LIMIT } from '../game/campaign'
 import { FORMATION_PRICES, LOGISTICS_EFFECTS } from '../game/economyRules'
+import { AAA_RELOCATION_ENABLED } from '../game/aaaRelocation'
 import { OPENING_LOGISTICS } from '../game/openingForces'
 import { axialToPoint, snapToHex } from '../game/hex'
 import type { Point } from '../game/types'
@@ -228,6 +229,10 @@ describe('invite-only online campaign API', () => {
     const action = { type: 'lock-plan', orders: [], aaaMove: { assetId: battery.id, position } }
     expect((await send(1, owner.revision, { ...action, aaaMove: [action.aaaMove, action.aaaMove] }, hostToken)).status).toBe(400)
     expect((await send(2, owner.revision, { ...action, aaaMove: { assetId: 'p-base', position } }, hostToken)).status).toBe(400)
+    if (!AAA_RELOCATION_ENABLED) {
+      expect((await send(3, owner.revision, action, hostToken)).status).toBe(400)
+      return
+    }
 
     if (kind === 'forward') {
       expect((await send(5, owner.revision, action, hostToken)).status).toBe(400)
