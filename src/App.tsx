@@ -16,6 +16,7 @@ import type { PurchaseCategory } from './components/PurchaseCatalog'
 import { CampaignBriefing } from './components/CampaignBriefing'
 import { CommandShelf, ContactTracks, ExecutionChitRail, FormationDock, ObserveEventFeed, TopBar, type PlanningStep } from './components/Hud'
 import { createCampaignDraft } from './game/data'
+import { createCampaignMission } from './game/campaignMissions'
 import { freshCampaignSeed } from './game/campaignLayout'
 import { campaignOutcome, confirmedStrikeTarget, groundStrikeTargets, isCampaign } from './game/campaign'
 import { initialPlacementValidator, placeInitialAsset } from './game/campaignPlacement'
@@ -47,7 +48,7 @@ import { deriveKnownEnvelope, derivePlanningEnvelope } from './game/world'
 import { friendlyTerritoryForAssets } from './game/territory'
 import { terrainKnownWithin } from './game/terrain'
 import { maxEscortRoute } from './game/escortRoute'
-import type { Asset, CombatEvent, DebugScenario, EconomyActionId, EconomyCommand, EconomyTarget, MatchState, Point, ReconPosture, RoundResult, Squadron } from './game/types'
+import type { Asset, CampaignMissionId, CombatEvent, DebugScenario, EconomyActionId, EconomyCommand, EconomyTarget, MatchState, Point, ReconPosture, RoundResult, Squadron } from './game/types'
 import type { OnlineAction, OnlineCommand, OnlineResponse, OnlineSession, OnlineView } from './online/protocol'
 import { unpackDisplayTerrain } from './online/displayTerrain'
 
@@ -686,7 +687,7 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
   }
   const resetPlanningUi=()=>{setPlacementId();cpuPlanRequestRef.current++;cancelCpuWorkerRef.current?.();cancelCpuWorkerRef.current=undefined;setCpuPlanningRound(undefined);setCpuAdaptingRound(undefined);cameraMemory.current=undefined;setSelectedAssetId(undefined);setMovingBatteryId(undefined);setInspectedFlightId(undefined);simulationRef.current=undefined;setLiveResult(undefined);setAcknowledgedThreatIds(new Set());setProgress(0);setPlayback(undefined);setActiveEvent(undefined);setFollowId(undefined);setExecutionBaseId(undefined);setFocusPoint(undefined);setRouteNotice(undefined);setPlanningStep('idle');setRosterId(undefined);setPlanningBaseId('p-base');setReviewedIds(new Set());closeProcurement()}
   const selectScenario=(scenario:DebugScenario)=>{setHasCampaign(true);resetPlanningUi();setEconomyTarget({kind:'campaign',id:'campaign'});setMatch(createScenario(scenario))}
-  const restart=()=>{const seed=freshCampaignSeed();localStorage.removeItem(SAVE_KEY);for(const key of LEGACY_SAVE_KEYS)localStorage.removeItem(key);resetPlanningUi();setEconomyTarget({kind:'campaign',id:'campaign'});setMatch(m=>m.debugScenario&&m.debugScenario!=='campaign'?createScenario(m.debugScenario):createCampaignDraft(seed,m.cpu?.difficulty))}
+  const restart=()=>{const seed=freshCampaignSeed();localStorage.removeItem(SAVE_KEY);for(const key of LEGACY_SAVE_KEYS)localStorage.removeItem(key);resetPlanningUi();setEconomyTarget({kind:'campaign',id:'campaign'});setMatch(m=>m.debugScenario&&m.debugScenario!=='campaign'?createScenario(m.debugScenario):m.campaignMission?createCampaignMission(m.campaignMission.id,seed,m.cpu?.difficulty):createCampaignDraft(seed,m.cpu?.difficulty))}
   const selectFormation=(id:string)=>{setAcknowledgedThreatIds(current=>{const next=new Set(current);for(const alert of executionResult?.threatAlerts??[])if(alert.unitId===id&&alert.time<=inspectionSeconds)next.add(alert.id);return next});setFollowId(current=>current===id?undefined:id);setFocusPoint(undefined);setMatch(m=>({...m,selectedId:id}))}
   const confirmPlanningOrder=(squadron:Squadron,state:MatchState=match):boolean=>{
     if(isPlanReadOnly())return false
@@ -815,7 +816,7 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
   const stageProcurementPlacement=useCallback((point:Point)=>{if(!procurementDefinition||!validProcurementPoint(point))return;const quote=economyQuotesFor(match,{kind:'campaign',id:'campaign'}).find(item=>item.id===procurementDefinition.actionId);if(!quote?.eligible)return;setProcurementPlacement(point)},[match,procurementDefinition,validProcurementPoint])
   const confirmProcurementPlacement=useCallback(()=>{if(!procurementDefinition||!procurementPlacement||!validProcurementPoint(procurementPlacement))return;const quote=economyQuotesFor(match,{kind:'campaign',id:'campaign'}).find(item=>item.id===procurementDefinition.actionId);if(!quote?.eligible)return;const command=economyCommandForQuote(match,quote);if(onlineSession)void sendOnlineAction({type:'purchase',actionId:command.actionId,target:command.target,placement:procurementPlacement,upgradeId:command.upgradeId});else setMatch(state=>executeEconomyCommand(state,{...command,placement:procurementPlacement}));setProcurementMode('closed');setProcurementActionId(undefined);setProcurementPlacement(undefined)},[match,onlineSession,procurementDefinition,procurementPlacement,sendOnlineAction,validProcurementPoint])
 
-  const startCampaign=(difficulty:CpuDifficulty)=>{resetPlanningUi();setEconomyTarget({kind:'campaign',id:'campaign'});setMatch(createCampaignDraft(freshCampaignSeed(),difficulty));setHasCampaign(true);setMenuOpen(false)}
+  const startCampaign=(difficulty:CpuDifficulty,missionId?:CampaignMissionId)=>{resetPlanningUi();setEconomyTarget({kind:'campaign',id:'campaign'});const seed=freshCampaignSeed();setMatch(missionId?createCampaignMission(missionId,seed,difficulty):createCampaignDraft(seed,difficulty));setHasCampaign(true);setMenuOpen(false)}
   const exitOnline=()=>{onlineRef.current=undefined;inFlightCommandRef.current=undefined;retryCommandRef.current=undefined;setOnlineSession(undefined);setOnlineView(undefined);setOnlineInvite(undefined);setOnlineError(undefined);setOnlineCommandError(undefined);setOnlineCommandBusy(false);setSubmittingPlan(undefined);const backup=localBackupRef.current??loadMatch();localBackupRef.current=undefined;resetPlanningUi();setMatch(backup.match);setHasCampaign(backup.hasCampaign);setMenuOpen(true)}
   const forgetOnline=()=>{try{localStorage.removeItem(ONLINE_SESSION_KEY)}catch{}setSavedOnlineSession(undefined);exitOnline()}
   const continueOnline=()=>{if(!savedOnlineSession)return;localBackupRef.current={match,hasCampaign};resetPlanningUi();onlineRef.current={session:savedOnlineSession};setOnlineSession(savedOnlineSession);setOnlineView(undefined);setOnlineInvite(undefined);setOnlineError(undefined);setOnlineCommandError(undefined);setMenuOpen(false)}

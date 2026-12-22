@@ -1,7 +1,7 @@
 import type { Asset, CampaignWorld, DebugScenario, MatchState, Point, Squadron } from './types'
 import { OPENING_CONDITION, OPENING_LOGISTICS, OPENING_RESERVES } from './openingForces'
 import { snapToHex } from './hex'
-import { createStartingKnowledge, generateCampaignWorld } from './world'
+import { createStartingKnowledge, generateCampaignWorld, type CampaignWorldScenarioLayout } from './world'
 import { createEconomyState } from './economy'
 import { createCampaignSetupState } from './campaignSetup'
 import { createCpuState, prepareCpuRound } from './cpu/planner'
@@ -20,7 +20,7 @@ export function friendlyAssetsFor(world:CampaignWorld):Asset[]{const base=world.
   {id:'p-aaa',kind:'aaa',position:add(base,[-2.1,-1.2]),intel:'confirmed',confidence:100,health:100,maxHealth:100,hidden:false,struck:false},
 ]}
 
-export function enemyBaseFor(world:CampaignWorld):Point{if(world.layoutVersion===1||world.layoutVersion===2)return campaignEnemyStart(world.seed,world.bounds,world.friendlyTerritory.center);const [x,z]=world.friendlyTerritory.center;return snapToHex([(x>=0?-1:1)*9.2,(z>=0?-1:1)*12.4])}
+export function enemyBaseFor(world:CampaignWorld):Point{if(world.layoutVersion===1||world.layoutVersion===2)return campaignEnemyStart(world.seed,world.bounds,world.friendlyTerritory.center,world.enemyStartSeparation);const [x,z]=world.friendlyTerritory.center;return snapToHex([(x>=0?-1:1)*9.2,(z>=0?-1:1)*12.4])}
 export function enemyAssetsFor(world:CampaignWorld):Asset[]{const base=enemyBaseFor(world),sites=world.layoutVersion===1||world.layoutVersion===2?campaignEnemySites(world.seed,world.bounds,base):undefined;return [
   {id:'e-base',kind:'base',position:base,intel:'unknown',confidence:0,health:100,maxHealth:100,hidden:true,struck:false},
   {id:'e-decoy',kind:'decoy',position:sites?.decoy??add(base,[-3.1,1.8]),intel:'unknown',confidence:0,health:50,maxHealth:50,hidden:true,struck:false},
@@ -42,8 +42,8 @@ export const initialPlayerAssets=friendlyAssetsFor(DEFAULT_WORLD)
 export const initialSquadrons=squadronsFor(DEFAULT_WORLD)
 export const initialAssets=enemyAssetsFor(DEFAULT_WORLD)
 
-export const createMatch=(seed=7301, difficulty:CpuDifficulty='medium',randomize=true,debugScenario?:DebugScenario):MatchState=>{
-  const world=generateCampaignWorld(seed,randomize),knowledge=createStartingKnowledge(world)
+export const createMatch=(seed=7301, difficulty:CpuDifficulty='medium',randomize=true,debugScenario?:DebugScenario,scenarioLayout?:CampaignWorldScenarioLayout):MatchState=>{
+  const world=generateCampaignWorld(seed,randomize,undefined,scenarioLayout),knowledge=createStartingKnowledge(world)
   return prepareCpuRound({debugScenario,round:1,phase:'plan',logistics:OPENING_LOGISTICS,command:2,replacements:OPENING_RESERVES,selectedId:'raven',squadrons:squadronsFor(world),enemyAssets:enemyAssetsFor(world).filter(a=>a.kind!=='decoy'||debugScenario!==undefined&&debugScenario!=='campaign'),playerAssets:friendlyAssetsFor(world),playerBaseHealth:100,enemyBaseHealth:100,baseExposure:6,campaignScore:0,seed,world,mappedAreas:knowledge.mappedAreas,discoveredBoundaries:knowledge.discoveredBoundaries,economy:createEconomyState(),cpu:createCpuState(enemyBaseFor(world),difficulty,seed)})
 }
 export const createCampaignDraft=(seed=7301,difficulty:CpuDifficulty='medium'):MatchState=>({...createMatch(seed,difficulty),phase:'deploy',setup:createCampaignSetupState()})

@@ -1,4 +1,5 @@
 import { CAMPAIGN_ROUND_LIMIT } from '../game/campaign'
+import { CAMPAIGN_MISSIONS } from '../game/campaignMissions'
 import { TUTORIAL_ROUNDS } from '../game/tutorial'
 import { useRef, useState } from 'react'
 import { ArrowRight, GraduationCap, Save } from 'lucide-react'
@@ -6,7 +7,7 @@ import { ConfirmAction } from './ConfirmAction'
 import coverArt from '../assets/dead-reckoning-coast.webp'
 import compactCoverArt from '../assets/dead-reckoning-coast-mobile.webp'
 import './CampaignMenu.css'
-import type { MatchState } from '../game/types'
+import type { CampaignMissionId, MatchState } from '../game/types'
 import type { CpuDifficulty } from '../game/cpu/types'
 import { OnlineMenu } from './OnlineClient'
 import type { OnlineEntry, OnlineSession, OnlineView } from '../online/protocol'
@@ -17,11 +18,14 @@ const OPTIONS: Array<{ id: CpuDifficulty; label: string; detail: string }> = [
   { id: 'hard', label: 'Hard', detail: 'Tests more routes and adapts to known threats.' },
 ]
 
-export function CampaignMenu({ saved, savedOnline = false, onContinueOnline, onContinue, onStart, onTutorial, onCreateOnline, onJoinOnline }: { saved?: MatchState; savedOnline?: boolean; onContinueOnline?: () => void; onContinue: () => void; onTutorial?: () => void; onStart: (difficulty: CpuDifficulty) => void; onCreateOnline?: (entry: OnlineEntry) => void; onJoinOnline?: (entry: { session: OnlineSession; view: OnlineView }) => void }) {
+export function CampaignMenu({ saved, savedOnline = false, onContinueOnline, onContinue, onStart, onTutorial, onCreateOnline, onJoinOnline }: { saved?: MatchState; savedOnline?: boolean; onContinueOnline?: () => void; onContinue: () => void; onTutorial?: () => void; onStart: (difficulty: CpuDifficulty, missionId?: CampaignMissionId) => void; onCreateOnline?: (entry: OnlineEntry) => void; onJoinOnline?: (entry: { session: OnlineSession; view: OnlineView }) => void }) {
   const [difficulty, setDifficulty] = useState<CpuDifficulty>(saved?.cpu?.difficulty ?? 'medium')
+  const [missionId, setMissionId] = useState<CampaignMissionId>(saved?.campaignMission?.id ?? CAMPAIGN_MISSIONS[0].id)
   const replaceDialog = useRef<HTMLDialogElement>(null)
+  const pendingMission = useRef<CampaignMissionId | undefined>(undefined)
   const selected = OPTIONS.find(option => option.id === difficulty)!
   const ended = saved && ['victory', 'defeat', 'draw'].includes(saved.phase)
+  const start=(requested?:CampaignMissionId)=>{if(saved){pendingMission.current=requested;replaceDialog.current?.showModal()}else onStart(difficulty,requested)}
   return <main className="campaign-menu">
     <picture className="menu-art" aria-hidden="true">
       <source media="(max-width: 700px) and (orientation: portrait)" srcSet={compactCoverArt}/>
@@ -35,7 +39,7 @@ export function CampaignMenu({ saved, savedOnline = false, onContinueOnline, onC
       </button>}
       {saved && <div className="menu-resume"><button type="button" onClick={onContinue}>
         {ended ? 'VIEW RESULTS' : 'CONTINUE CAMPAIGN'}
-        <span>ROUND {saved.round} · {(saved.cpu?.difficulty ?? 'medium').toUpperCase()}</span>
+        <span>{saved.campaignMission?`OPERATION ${CAMPAIGN_MISSIONS.find(item=>item.id===saved.campaignMission?.id)?.number??1} · `:''}ROUND {saved.round} · {(saved.cpu?.difficulty ?? 'medium').toUpperCase()}</span>
       </button></div>}
       {savedOnline && onContinueOnline && <div className="menu-resume online-resume"><button type="button" onClick={onContinueOnline}>
         CONTINUE ONLINE MATCH <span>RESTORE SAVED SEAT</span>
@@ -54,13 +58,21 @@ export function CampaignMenu({ saved, savedOnline = false, onContinueOnline, onC
         </div>
         <p id="difficulty-detail" aria-live="polite">{selected.detail}</p>
       </fieldset>
-      <button type="button" className="menu-start" onClick={() => saved ? replaceDialog.current?.showModal() : onStart(difficulty)}>
+      <fieldset className="mission-options">
+        <legend>AUTHORED OPERATIONS</legend>
+        {CAMPAIGN_MISSIONS.map(mission=><label key={mission.id} className={missionId===mission.id?'selected':''}>
+          <input type="radio" name="campaign-mission" value={mission.id} checked={missionId===mission.id} onChange={()=>setMissionId(mission.id)}/>
+          <span><b>{String(mission.number).padStart(2,'0')} · {mission.title}</b><small>{mission.scenarioSummary}</small></span>
+        </label>)}
+      </fieldset>
+      <button type="button" className="menu-start" onClick={() => start(missionId)}>
         START NEW CAMPAIGN <ArrowRight aria-hidden="true"/>
       </button>
+      <button type="button" className="menu-skirmish" onClick={() => start()}>{saved?'REPLACE WITH SKIRMISH':'START SKIRMISH'} · TEN-ROUND BASE RACE</button>
       <p className="menu-footnote"><Save aria-hidden="true"/>Progress saves automatically on this device</p>
       {saved && <ConfirmAction dialog={replaceDialog} title="Replace saved campaign?"
         description={`Starting a new campaign on ${selected.label} will replace your round ${saved.round} save on this device.`}
-        action="Start new campaign" onConfirm={() => onStart(difficulty)}/>}
+        action="Start new campaign" onConfirm={() => onStart(difficulty,pendingMission.current)}/>}
       {onCreateOnline && onJoinOnline && <OnlineMenu onCreate={onCreateOnline} onJoin={onJoinOnline}/>}
     </section>
   </main>

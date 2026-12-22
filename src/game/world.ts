@@ -1,4 +1,4 @@
-import type { BoundarySegment, CampaignWorld, FriendlyTerritory, Point, WorldBounds, WorldEdge } from './types'
+import type { BoundarySegment, CampaignWorld, FriendlyTerritory, GeographyArchetype, Point, WorldBounds, WorldEdge } from './types'
 import { territoryBounds, territoryContains } from './territory'
 import { CAMPAIGN_START_SEPARATION, campaignEnemyStart, campaignStart } from './campaignLayout'
 import { generateTerrainMap } from './terrain'
@@ -26,12 +26,20 @@ const edgeCoordinate=(edge:WorldEdge,point:Point)=>edge==='east'||edge==='west'?
 const boundaryCoordinate=(edge:WorldEdge,bounds:WorldBounds)=>edge==='east'?bounds.maxX:edge==='west'?bounds.minX:edge==='north'?bounds.maxZ:bounds.minZ
 const edgeLimits=(edge:WorldEdge,bounds:WorldBounds):[number,number]=>edge==='east'||edge==='west'?[bounds.minZ,bounds.maxZ]:[bounds.minX,bounds.maxX]
 
-export function generateCampaignWorld(seed:number,randomize=true,separation=CAMPAIGN_START_SEPARATION):CampaignWorld{
+export interface CampaignWorldScenarioLayout {
+  bounds?:WorldBounds
+  separation?:{min:number;max:number}
+  terrainArchetype?:GeographyArchetype
+}
+
+export function generateCampaignWorld(seed:number,randomize=true,separation=CAMPAIGN_START_SEPARATION,scenarioLayout?:CampaignWorldScenarioLayout):CampaignWorld{
+  const bounds=scenarioLayout?.bounds??CAMPAIGN_WORLD_BOUNDS
+  const limits=scenarioLayout?.separation??separation
   const start=START_ANCHORS[seededIndex(seed,START_ANCHORS.length)]
-  const center=randomize?campaignStart(seed,CAMPAIGN_WORLD_BOUNDS,separation):[...start.center] as Point
-  const enemyCenter=randomize?campaignEnemyStart(seed,CAMPAIGN_WORLD_BOUNDS,center,separation):undefined
-  const terrain=randomize?generateTerrainMap(seed,CAMPAIGN_WORLD_BOUNDS,[center,...(enemyCenter?[enemyCenter]:[])]):undefined
-  return {seed,...(randomize?{layoutVersion:2 as const}:{}),bounds:{...CAMPAIGN_WORLD_BOUNDS},presentationBounds:{minX:CAMPAIGN_WORLD_BOUNDS.minX-PRESENTATION_APRON,maxX:CAMPAIGN_WORLD_BOUNDS.maxX+PRESENTATION_APRON,minZ:CAMPAIGN_WORLD_BOUNDS.minZ-PRESENTATION_APRON,maxZ:CAMPAIGN_WORLD_BOUNDS.maxZ+PRESENTATION_APRON},startRegionId:randomize?`campaign-${seed}`:start.id,friendlyTerritory:{center,radius:START_TERRITORY_RADIUS},...(terrain?{terrain}:{})}
+  const center=randomize?campaignStart(seed,bounds,limits):[...start.center] as Point
+  const enemyCenter=randomize?campaignEnemyStart(seed,bounds,center,limits):undefined
+  const terrain=randomize?generateTerrainMap(seed,bounds,[center,...(enemyCenter?[enemyCenter]:[])],scenarioLayout?.terrainArchetype):undefined
+  return {seed,...(randomize?{layoutVersion:2 as const}:{}),bounds:{...bounds},presentationBounds:{minX:bounds.minX-PRESENTATION_APRON,maxX:bounds.maxX+PRESENTATION_APRON,minZ:bounds.minZ-PRESENTATION_APRON,maxZ:bounds.maxZ+PRESENTATION_APRON},startRegionId:randomize?`campaign-${seed}`:start.id,friendlyTerritory:{center,radius:START_TERRITORY_RADIUS},...(scenarioLayout?.separation?{enemyStartSeparation:{...scenarioLayout.separation}}:{}),...(terrain?{terrain}:{})}
 }
 
 /** Forward-compatible placement utility; it does not enable multiplayer mechanics. */
