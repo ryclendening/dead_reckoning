@@ -118,6 +118,7 @@ describe('map-first planning shelf', () => {
     expect(markup).not.toContain('formation-chip')
     expect(markup).toContain('aria-label="Undo last waypoint"')
     expect(markup).toContain('aria-label="Escort flight"')
+    expect(markup).toMatch(/disabled=""[^>]*aria-label="Edit return route"/)
     expect(markup).toContain('RAVEN 3')
     expect(markup).not.toContain('Select targets')
     expect(markup.match(/<select/g)).toHaveLength(1)

@@ -16,6 +16,7 @@ export function constructionPlacementValidator(state: MatchState, kind: Construc
 export const validateAssetPlacement = (s: MatchState, k: ConstructibleAssetKind, p: Point | undefined) => constructionPlacementValidator(s, k)(p)
 export const validateFobPlacement = (s: MatchState, p: Point | undefined) => validateAssetPlacement(s, 'fob', p)
 export const economyQuotesFor = (s: MatchState, t: EconomyTarget) => shared.economyQuotesFor(sidePlanningContext(s, 'player'), t)
+export const formationRepairQuotes = (s: MatchState) => shared.formationRepairQuotes(sidePlanningContext(s, 'player'))
 export const economyAttentionTargets = (s: MatchState) => shared.economyAttentionTargets(sidePlanningContext(s, 'player'))
 export const economyCommandForQuote = (s: MatchState, q: EconomyActionQuote) => shared.economyCommandForQuote(sidePlanningContext(s, 'player'), q)
 export function executeEconomyCommand(s: MatchState, c: EconomyCommand): MatchState {

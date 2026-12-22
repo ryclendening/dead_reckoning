@@ -242,9 +242,11 @@
   .phase-execute .map-tools > :is(details, button) > summary svg, .phase-execute .map-tools > button svg { display: none; }
 }
 /* Live playback and formation details */
-.phase-execute .execute-hud {
-  --dock-width: 660px;
+.game-frame {
+  --dock-width: 840px;
   --dock-gap: max(18px, env(safe-area-inset-bottom));
+}
+.phase-execute .execute-hud {
   background: linear-gradient(0deg, #020d165c, transparent 26%);
   z-index: 10;
 }
@@ -348,7 +350,7 @@
 .phase-execute .unit-inspector { max-height: calc(100% - 100px); overflow: auto; }
 .phase-execute .unit-inspector button { width: 44px; height: 44px; cursor: pointer; }
 @media (max-width: 760px), (max-height: 500px) {
-  .phase-execute .execute-hud { --dock-gap: var(--safe-bottom); }
+  .game-frame { --dock-gap: var(--safe-bottom); }
   .phase-execute .execute-view-controls { gap: 4px; }
   .phase-execute .execute-view-controls button, .execute-clock, .execution-shelf-main .execution-roster-toggle {
     font-size: 13px;

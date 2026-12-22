@@ -356,7 +356,7 @@ export function campaignLesson(state: GuideState & { available: boolean; invalid
             pages: ['Tap another marked hex to move the preview. Confirm build spends the cash.'] }
         : { title: 'Choose a site', pages: ['Tap a marked hex to preview construction. Water and mountains block building.'] }
       return { title: 'Prepare for takeoff', control: '.adapt-next',
-        pages: ['Choose Buy to repair or reinforce your flights. You can also save your cash and plan the next round.'] }
+        pages: ['Tap the aircraft count to repair or upgrade a flight. Choose Buy for reinforcements, or save your cash for next round.'] }
   }
 }
 

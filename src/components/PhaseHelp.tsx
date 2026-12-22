@@ -66,7 +66,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
       defenseCoverageTip,
       territoryBordersTip,
       ['Preview a defense site', 'The dashed green perimeter shows combined weapon coverage if you build at the previewed hex.'],
-      ['Check repairs', 'Tap an airfield’s aircraft count to open its formation fan. An amber dot marks a field with repairs available. Select a marked formation to see its repair offer. Ground site damage persists. SAM missiles replenish each round.'],
+      ['Service aircraft', 'Tap an airfield’s aircraft count to see each flight’s strength. Tap a flight to view its upgrades. An amber dot marks a field with repairs available. Repair shows the cost and strength gain. Ground site damage persists. SAM missiles replenish each round.'],
       ['Prepare to launch', 'You can plan the next round even with no aircraft. A forward base holds up to two formations.'],
     ],
   },
