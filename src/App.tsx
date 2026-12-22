@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ChevronRight, Clock3, Crosshair, Eye, FastForward, Home, Layers, LocateFixed, Menu, Plane, Scan, ShieldCheck } from 'lucide-react'
 import { Battlefield, type CameraPoseSnapshot } from './components/Battlefield'
 import { AircraftInspector, AssetInspector } from './components/UnitInspector'
+import { FormationRoster } from './components/FormationRoster'
 import { CampaignSetupPanel } from './components/CampaignSetupPanel'
 import type { MapAnchor } from './components/MapAnchor'
 import { CampaignGuide, TutorialGuide } from './components/TutorialGuide'
@@ -13,7 +14,7 @@ import { prepareCpuRound } from './game/cpu/planner'
 import { ResupplyPanel, type ProcurementMode } from './components/ResupplyPanel'
 import type { PurchaseCategory } from './components/PurchaseCatalog'
 import { CampaignBriefing } from './components/CampaignBriefing'
-import { CommandShelf, ContactTracks, ExecutionChitRail, PlanningChitRail, FormationDock, ObserveEventFeed, TopBar, type PlanningStep } from './components/Hud'
+import { CommandShelf, ContactTracks, ExecutionChitRail, FormationDock, ObserveEventFeed, TopBar, type PlanningStep } from './components/Hud'
 import { createCampaignDraft } from './game/data'
 import { freshCampaignSeed } from './game/campaignLayout'
 import { campaignOutcome, confirmedStrikeTarget, groundStrikeTargets, isCampaign } from './game/campaign'
@@ -22,7 +23,7 @@ import { confirmCampaignSetup, validateCampaignAllocation, SETUP_REQUIRED_ASSET_
 import { applyRound, createRoundSimulation, EXECUTION_SECONDS, resolveRound, TICK_SECONDS, type RoundSimulationController } from './game/engine'
 import { flightRangeFor } from './game/flightRules'
 import { advanceReplayTime } from './game/frameClock'
-import { economyAttentionTargets, advanceToNextRound, constructionPlacementValidator, economyCommandForQuote, economyQuotesFor, executeEconomyCommand, openAdaptPhaseImmediately, PROCUREMENT_CATALOG } from './game/economy'
+import { formationRepairQuotes, advanceToNextRound, constructionPlacementValidator, economyCommandForQuote, economyQuotesFor, executeEconomyCommand, openAdaptPhaseImmediately, PROCUREMENT_CATALOG } from './game/economy'
 import { formatCash, LOGISTICS_EFFECTS } from './game/economyRules'
 import { snapToHex } from './game/hex'
 import { airfieldLabel, formationBaseGroups, formationBaseId } from './game/formationBasing'
@@ -266,6 +267,7 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
   const playbackKey=onlineRound&&onlineRound.duration>0&&onlineSession?`${onlineSession.matchId}:${onlineRound.round}`:undefined
   const replayActive=Boolean(playbackKey&&completedPlayback!==playbackKey)
   const visiblePhase=replayActive?'execute':match.phase
+  const repairs=useMemo(()=>visiblePhase==='adapt'?formationRepairQuotes(match):undefined,[match,visiblePhase])
   const onlineStatus=!onlineSession?undefined:onlineError?'Reconnecting':onlineView?.locked?'Waiting for opponent':onlineView?.opponentLocked?'Opponent ready':onlineView?.joined?'PvP':'Invite opponent'
   const replaySeconds=replayActive&&playback&&playback.key===playbackKey?playback.elapsed:0
   const replayProgress=onlineRound&&onlineRound.duration>0?replaySeconds/onlineRound.duration:0
@@ -723,7 +725,6 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
     }
     const baseId=formationBaseId(planningBaseGroups,id)
     if(baseId)setPlanningBaseId(baseId)
-    setSelectedAssetId(undefined)
     setRouteNotice(undefined)
     setPlanningStep('route')
     const launch=formationField(match.playerAssets,id)?.position??playerBase
@@ -734,15 +735,12 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
     if(isPlanReadOnly()||!field)return
     if(match.phase==='adapt'){
       setRosterId(id)
-      setEconomyTarget({kind:'campaign',id:'campaign'})
-      setSelectedAssetId(undefined)
       setInspectedFlightId(undefined)
       return
     }
     if(movingBatteryId){focusMapPoint(field.position);return}
     if(tutorial&&id!=='p-base')return
     setRosterId(id)
-    setSelectedAssetId(undefined)
     if(!editingOrder)setPlanningBaseId(id)
   }
   const editAaaMove=inspectedAsset&&!inspectingEnemy&&!waitingOnPlan
@@ -783,10 +781,13 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
     if(mode==='placing')return
     setProcurementPlacement(undefined)
     setProcurementActionId(undefined)
-    setSelectedAssetId(undefined)
-    setEconomyTarget(upgradeTarget??{kind:'campaign',id:'campaign'})
+    setEconomyTarget(upgradeTarget??(mode==='closed'&&selectedAssetId?{kind:'asset',id:selectedAssetId}:{kind:'campaign',id:'campaign'}))
   }
-  const selectProcurementAction=(actionId:EconomyActionId)=>{setFocusPoint(undefined);setProcurementActionId(actionId);setProcurementPlacement(undefined);setProcurementMode('placing');setEconomyTarget({kind:'campaign',id:'campaign'})}
+  const openFormationUpgrades=(id:string)=>{
+    setPurchaseCategory('Upgrades')
+    changeProcurementMode('catalog',{kind:'squadron',id})
+  }
+  const selectProcurementAction=(actionId:EconomyActionId)=>{setSelectedAssetId(undefined);setFocusPoint(undefined);setProcurementActionId(actionId);setProcurementPlacement(undefined);setProcurementMode('placing');setEconomyTarget({kind:'campaign',id:'campaign'})}
   const procurementDefinition=PROCUREMENT_CATALOG.find(item=>item.actionId===procurementActionId)
   const validProcurementPoint=useMemo(()=>{
     if(match.phase!=='adapt'||procurementMode!=='placing'||!procurementDefinition)return ()=>false
@@ -827,6 +828,10 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
   return <main className="app-shell">
     <div data-training={trainingCue} className={`game-frame phase-${visiblePhase} ${planningStep!=='idle'||visiblePhase==='execute'&&executionBaseId?'shelf-open chit-queue-open':''} ${planningStep==='route'?'route-step-open':''}`}>
       <TopBar onTip={tipsAvailable?()=>requestTip.current?.():undefined} round={match.round} phase={visiblePhase} debugScenario={match.debugScenario??'campaign'} onDebugScenario={selectScenario} onReboot={restart} onMenu={leaveMatch} onlineStatus={onlineStatus} tutorial={tutorial}/>
+      {onlineSession&&onlineView?<div className="pvp-team-legend" aria-label="Persistent team colors">
+        <span><i className="blue-force-swatch" aria-hidden="true"/>BLUE FORCE · YOU</span>
+        <span><i className="red-force-swatch" aria-hidden="true"/>RED FORCE · OPPONENT</span>
+      </div>:null}
       {onlineSession&&visiblePhase!=='deploy'?<div className="pvp-base-health" aria-label="Airfield health">
         <span>Home base <b>{Math.round(liveHomeHealth)} HP</b></span>
         <span>Enemy base <b>{enemyBaseOnMap?`${Math.round(enemyBaseOnMap.health)} HP`:'Unknown'}</b></span>
@@ -853,14 +858,7 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
             :lessonTarget&&(lessonOrder==='strike'||lessonOrder==='bomb')
             ?{position:lessonTarget.position,radius:1.4,label:lessonOrder==='bomb'?'BOMB TARGET':'STRIKE HERE'}:undefined
           :undefined}
-        cameraMemory={cameraMemory} squadrons={planningSquadrons} assets={replayMatch.enemyAssets} playerAssets={match.phase==='deploy'&&match.setup?replayMatch.playerAssets.filter(asset=>SETUP_REQUIRED_ASSET_IDS.includes(asset.id as typeof SETUP_REQUIRED_ASSET_IDS[number])&&match.setup!.placedAssetIds.includes(asset.id)):friendlyMapAssets} mappedAreas={match.mappedAreas} terrain={visibleTerrain} discoveredBoundaries={match.discoveredBoundaries} presentationBounds={match.world.presentationBounds} planningBounds={activeMapPlanningBounds} friendlyTerritory={friendlyTerritory} selectedId={match.selectedId} followId={followId} focusPoint={focusPoint} focusRequestKey={cameraFocusRequest.key} focusZoom={focusPoint?cameraFocusRequest.zoom:undefined} focusedDebriefEvent={focusedDebriefEvent} onDebriefFocus={focusDebrief} placementId={placementId} aaaPlacement={aaaDestinations?{isValid:validAaaDestination,onStage:stageAaaMove}:undefined} aaaOrigin={aaaOrigin} aaaMovedId={visiblePhase==='plan'?aaaMove?.assetId:undefined} positionedPlacementIds={match.setup?.placedAssetIds} showDefenseCoverage={showDefenseCoverage} showTerritoryBorders={showTerritoryBorders} groundAssetsProjected={Boolean(projectedGround)} onPlacementSelect={id=>{if(!guidePlacement&&!onlineView?.locked&&!onlineCommandBusy)setPlacementId(id)}} planningBaseId={activePlanningBaseId} executionBaseId={executionBaseId} planningRecoveryFieldId={match.phase==='plan'&&recoveryView&&selectedLaunchField&&recoveryView.intendedField.id!==selectedLaunchField.id?recoveryView.intendedField.id:undefined} plannedFormationIds={displayedOrderIds} routeOrigin={selectedLaunchField?.position} editingReturn={editingReturn} recoveryRoute={recoveryView?.recoveryRoute} onReturnWaypoints={setReturnWaypoints} routePlanningEnabled={editingOrder} lockedPlan={waitingOnPlan} showMissionPreview={waitingOnPlan?Boolean(selected.sortieOrdered):editingOrder||defensePractice&&visiblePhase==='plan'} selectingGroundTarget={pickingGroundTarget} onGroundTargetSelect={selectGroundTarget} selectedAssetId={selectedAssetId} inspectedFlightId={inspectedFlightId} onAssetInspect={tutorial&&(visiblePhase==='plan'||visiblePhase==='adapt')?undefined:inspectAsset} onFlightInspect={inspectFlight} escortPreview={protectTarget?{targetId:protectTarget.id}:undefined} phase={visiblePhase} progress={executionProgress} activeEvent={executionEvent} executionResult={executionResult??(match.phase==='debrief'||match.phase==='adapt'?match.lastResult:undefined)} packageReview={false} showResupplyAircraft={!tutorial&&procurementMode==='closed'} resupplyRepairIds={visiblePhase==='adapt'?new Set(economyAttentionTargets(match).map(target=>target.id)):undefined} economySelectionId={economyTarget.kind==='campaign'?undefined:economyTarget.id} onPlanningBaseSelect={selectPlanningBase} onPlanningFormationSelect={selectPlanningFormation} protectRadii={protectRadii} onPlanningProtectRing={protectRadii?selectProtectRing:undefined} onPlanningRecoverySelect={routeToAirfield} onExecutionBaseSelect={selectExecutionBase} onEconomySelect={tutorial?undefined:id=>selectEconomyTarget({kind:'asset',id},false)} onEconomyFormationSelect={id=>selectEconomyTarget({kind:'squadron',id},false)} construction={match.phase==='adapt'&&procurementMode==='placing'&&procurementDefinition?{kind:procurementDefinition.kind,placement:procurementPlacement,isValid:validProcurementPoint,onStage:stageProcurementPlacement}:undefined} isPlacementValid={validInitialPoint} onRoute={setRoute} onPlace={match.phase==='deploy'&&(onlineSession||match.setup?.stage==='place'||match.setup?.stage==='review'||!match.setup)?stageInitialPlacement:()=>{}}/>
-        {((visiblePhase==='plan'&&!waitingOnPlan&&!movingBatteryId)||(visiblePhase==='adapt'&&procurementMode==='closed'))&&rosterId&&<PlanningChitRail
-          squadrons={match.squadrons} bases={match.playerAssets} activeBaseId={rosterId}
-          selectedId={visiblePhase==='adapt'?economyTarget.kind==='squadron'?economyTarget.id:undefined:editingOrder||defensePractice&&practiceReady?selected.id:undefined}
-          reviewedIds={visiblePhase==='adapt'?new Set<string>():reviewedIds} repairIds={visiblePhase==='adapt'?new Set(economyAttentionTargets(match).map(target=>target.id)):undefined}
-          requiredId={tutorial&&!(defensePractice&&practiceReady)?editingOrder||practiceReady?'':lessonFlight:undefined}
-          serviceMode={visiblePhase==='adapt'}
-          onSelect={visiblePhase==='adapt'?id=>selectEconomyTarget({kind:'squadron',id},false):selectPlanningFormation} onClose={()=>setRosterId(undefined)}/>}
+        cameraMemory={cameraMemory} online={Boolean(onlineSession)} squadrons={planningSquadrons} assets={replayMatch.enemyAssets} playerAssets={match.phase==='deploy'&&match.setup?replayMatch.playerAssets.filter(asset=>SETUP_REQUIRED_ASSET_IDS.includes(asset.id as typeof SETUP_REQUIRED_ASSET_IDS[number])&&match.setup!.placedAssetIds.includes(asset.id)):friendlyMapAssets} mappedAreas={match.mappedAreas} terrain={visibleTerrain} discoveredBoundaries={match.discoveredBoundaries} presentationBounds={match.world.presentationBounds} planningBounds={activeMapPlanningBounds} friendlyTerritory={friendlyTerritory} selectedId={match.selectedId} followId={followId} focusPoint={focusPoint} focusRequestKey={cameraFocusRequest.key} focusZoom={focusPoint?cameraFocusRequest.zoom:undefined} focusedDebriefEvent={focusedDebriefEvent} onDebriefFocus={focusDebrief} placementId={placementId} aaaPlacement={aaaDestinations?{isValid:validAaaDestination,onStage:stageAaaMove}:undefined} aaaOrigin={aaaOrigin} aaaMovedId={visiblePhase==='plan'?aaaMove?.assetId:undefined} positionedPlacementIds={match.setup?.placedAssetIds} showDefenseCoverage={showDefenseCoverage} showTerritoryBorders={showTerritoryBorders} groundAssetsProjected={Boolean(projectedGround)} onPlacementSelect={id=>{if(!guidePlacement&&!onlineView?.locked&&!onlineCommandBusy)setPlacementId(id)}} planningBaseId={activePlanningBaseId} executionBaseId={executionBaseId} planningRecoveryFieldId={match.phase==='plan'&&recoveryView&&selectedLaunchField&&recoveryView.intendedField.id!==selectedLaunchField.id?recoveryView.intendedField.id:undefined} plannedFormationIds={displayedOrderIds} routeOrigin={selectedLaunchField?.position} editingReturn={editingReturn} recoveryRoute={recoveryView?.recoveryRoute} onReturnWaypoints={setReturnWaypoints} routePlanningEnabled={editingOrder} lockedPlan={waitingOnPlan} showMissionPreview={waitingOnPlan?Boolean(selected.sortieOrdered):editingOrder||defensePractice&&visiblePhase==='plan'} selectingGroundTarget={pickingGroundTarget} onGroundTargetSelect={selectGroundTarget} selectedAssetId={selectedAssetId} inspectedFlightId={inspectedFlightId} onAssetInspect={tutorial&&(visiblePhase==='plan'||visiblePhase==='adapt')?undefined:inspectAsset} onFlightInspect={inspectFlight} escortPreview={protectTarget?{targetId:protectTarget.id}:undefined} phase={visiblePhase} progress={executionProgress} activeEvent={executionEvent} executionResult={executionResult??(match.phase==='debrief'||match.phase==='adapt'?match.lastResult:undefined)} packageReview={false} showResupplyAircraft={!tutorial&&procurementMode==='closed'} resupplyRepairIds={repairs && new Set(repairs.keys())} economySelectionId={economyTarget.kind==='campaign'?undefined:economyTarget.id} onPlanningBaseSelect={selectPlanningBase} onPlanningFormationSelect={selectPlanningFormation} protectRadii={protectRadii} onPlanningProtectRing={protectRadii?selectProtectRing:undefined} onPlanningRecoverySelect={routeToAirfield} onExecutionBaseSelect={selectExecutionBase} onEconomySelect={tutorial?undefined:id=>selectEconomyTarget({kind:'asset',id},false)} onEconomyFormationSelect={openFormationUpgrades} construction={match.phase==='adapt'&&procurementMode==='placing'&&procurementDefinition?{kind:procurementDefinition.kind,placement:procurementPlacement,isValid:validProcurementPoint,onStage:stageProcurementPlacement}:undefined} isPlacementValid={validInitialPoint} onRoute={setRoute} onPlace={match.phase==='deploy'&&(onlineSession||match.setup?.stage==='place'||match.setup?.stage==='review'||!match.setup)?stageInitialPlacement:()=>{}}/>
         {!inspectedAsset&&inspectedAircraft?<AircraftInspector {...inspectedAircraft} onClose={()=>setInspectedFlightId(undefined)}/>:null}
         <div className="map-control-stack">
           <div className="map-tools" aria-label="Map tools">
@@ -879,18 +877,26 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
             <button type="button" className="map-layer-toggle" aria-label="Territory borders" aria-pressed={showTerritoryBorders} onClick={()=>setShowTerritoryBorders(value=>!value)}><Layers aria-hidden="true"/> Borders</button>
             {visiblePhase!=='debrief'?<button type="button" className="map-layer-toggle" aria-label="Defense coverage" aria-pressed={showDefenseCoverage} onClick={()=>setShowDefenseCoverage(value=>!value)}><ShieldCheck aria-hidden="true"/> Defense</button>:null}
           </div>
-          {inspectedAsset&&visiblePhase!=='deploy'&&(visiblePhase!=='adapt'||procurementMode==='closed')?<AssetInspector
-            asset={inspectedAsset} sites={inspectionSites} enemy={inspectingEnemy} phase={visiblePhase}
-            result={inspectionResult} seconds={inspectionSeconds}
-            onClose={()=>{setMovingBatteryId(undefined);if(visiblePhase==='adapt')selectEconomyTarget({kind:'campaign',id:'campaign'},false);else setSelectedAssetId(undefined)}}
-            aaaMove={editAaaMove}
-            onUpgrades={visiblePhase==='adapt'&&!inspectingEnemy&&inspectedAsset.operational!==false&&(inspectedAsset.kind==='base'||isDefenseSite(inspectedAsset))
-              ? ()=>{setPurchaseCategory('Upgrades');changeProcurementMode('catalog',{kind:'asset',id:inspectedAsset.id})}
-              : undefined}/>:null}
         </div>
         {visiblePhase==='execute'?<ExecutionOverlay progress={executionProgress} speed={speed} onSpeed={()=>setSpeed(s=>s===1?2:1)} match={replayMatch} result={executionResult} selectedId={match.selectedId} followId={followId} onSelectFormation={selectFormation} onClearFollow={()=>setFollowId(undefined)} onAirfield={focusAirfield}/>:null}
       </div>
-      {visiblePhase==='execute'&&executionBaseId?<ExecutionChitRail squadrons={match.squadrons} bases={replayMatch.playerAssets} result={executionResult} progress={executionProgress} activeBaseId={executionBaseId} selectedId={match.selectedId} followId={followId} threatenedIds={new Set((executionResult?.threatAlerts??[]).filter(alert=>alert.time<=inspectionSeconds&&!acknowledgedThreatIds.has(alert.id)).map(alert=>alert.unitId))} onSelect={selectFormation}/>:null}
+      <div className="map-selection-stack">
+        {rosterId && ((visiblePhase==='plan'&&!waitingOnPlan&&!movingBatteryId) || (visiblePhase==='adapt'&&procurementMode!=='placing'&&!tutorial)) &&
+          <FormationRoster squadrons={match.squadrons} bases={match.playerAssets} activeBaseId={rosterId}
+            selectedId={editingOrder||defensePractice&&practiceReady?selected.id:undefined}
+            reviewedIds={reviewedIds} requiredId={tutorial&&!(defensePractice&&practiceReady)?editingOrder||practiceReady?'':lessonFlight:undefined}
+            service={repairs && {repairs,busy:onlineCommandBusy,onRepair:quote=>purchaseEconomy(economyCommandForQuote(match,quote))}}
+            onSelect={visiblePhase==='adapt'?openFormationUpgrades:selectPlanningFormation} onClose={()=>setRosterId(undefined)}/>}
+        {visiblePhase==='execute'&&executionBaseId?<ExecutionChitRail squadrons={match.squadrons} bases={replayMatch.playerAssets} result={executionResult} progress={executionProgress} activeBaseId={executionBaseId} selectedId={match.selectedId} followId={followId} threatenedIds={new Set((executionResult?.threatAlerts??[]).filter(alert=>alert.time<=inspectionSeconds&&!acknowledgedThreatIds.has(alert.id)).map(alert=>alert.unitId))} onSelect={selectFormation}/>:null}
+        {inspectedAsset&&visiblePhase!=='deploy'&&(visiblePhase!=='adapt'||procurementMode==='closed')?<AssetInspector
+          asset={inspectedAsset} sites={inspectionSites} enemy={inspectingEnemy} phase={visiblePhase}
+          result={inspectionResult} seconds={inspectionSeconds}
+          onClose={()=>{setMovingBatteryId(undefined);if(visiblePhase==='adapt')selectEconomyTarget({kind:'campaign',id:'campaign'},false);else setSelectedAssetId(undefined)}}
+          aaaMove={editAaaMove}
+          onUpgrades={visiblePhase==='adapt'&&!inspectingEnemy&&inspectedAsset.operational!==false&&(inspectedAsset.kind==='base'||isDefenseSite(inspectedAsset))
+            ? ()=>{setPurchaseCategory('Upgrades');changeProcurementMode('catalog',{kind:'asset',id:inspectedAsset.id})}
+            : undefined}/>:null}
+      </div>
       {match.phase==='deploy'?<CampaignSetupPanel
         match={match} placementId={placementId} placementHint={placementHint} onSelectPlacement={setPlacementId} guided={guidePlacement}
         online={Boolean(onlineSession)} busy={onlineCommandBusy} locked={onlineView?.locked} opponentLocked={onlineView?.opponentLocked}
@@ -912,7 +918,7 @@ function GameSession({onExitTutorial}:{onExitTutorial?:()=>void}){
           :practiceResult==='defense'?()=>startExercise(TUTORIAL_DEFENSE_ROUND):practiceResult==='bomber'?()=>startExercise(TUTORIAL_ROUNDS):enterResupply}
         actionLabel={practiceResult==='finish'?'Finish tutorial':practiceResult==='retry'?'Retry flight'
           :practiceResult==='defense'?'Practice air defense':practiceResult==='bomber'?'Practice bombing':undefined} pending={onlineCommandBusy}/>:null}
-      {match.phase==='adapt'?<ResupplyPanel tutorial={tutorial} match={match} busy={onlineCommandBusy} cpuAdapting={cpuAdaptingRound===match.round} nextRoundDisabled={cpuAdaptingRound===match.round} selectedTarget={economyTarget} purchaseCategory={purchaseCategory} onPurchaseCategoryChange={setPurchaseCategory} onCloseTarget={()=>selectEconomyTarget({kind:'campaign',id:'campaign'})} onPurchase={purchaseEconomy} onNextRound={nextRound} procurementMode={procurementMode} procurementActionId={procurementActionId} onProcurementMode={changeProcurementMode} onProcurementAction={selectProcurementAction} hasPlacementPreview={Boolean(procurementPlacement)} onConfirmPlacement={confirmProcurementPlacement} onCancelPlacement={()=>setProcurementPlacement(undefined)}/>:null}
+      {match.phase==='adapt'?<ResupplyPanel tutorial={tutorial} match={match} busy={onlineCommandBusy} cpuAdapting={cpuAdaptingRound===match.round} nextRoundDisabled={cpuAdaptingRound===match.round} selectedTarget={economyTarget} purchaseCategory={purchaseCategory} onPurchaseCategoryChange={setPurchaseCategory} onPurchase={purchaseEconomy} onNextRound={nextRound} procurementMode={procurementMode} procurementActionId={procurementActionId} onProcurementMode={changeProcurementMode} onProcurementAction={selectProcurementAction} hasPlacementPreview={Boolean(procurementPlacement)} onConfirmPlacement={confirmProcurementPlacement} onCancelPlacement={()=>setProcurementPlacement(undefined)}/>:null}
       </div>
       {(match.phase==='victory'||match.phase==='defeat'||match.phase==='draw')?<EndState victory={match.phase==='victory'} round={match.round} outcome={campaignOutcome(match)} onRestart={onlineSession?exitOnline:()=>setMenuOpen(true)}/>:null}
     </div>

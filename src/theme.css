@@ -59,7 +59,7 @@
   @keyframes surface-in {
     from { opacity: 0; translate: 0 5px; }
   }
-  .campaign-menu > section, dialog[open], .battlefield-workspace > .phase-panel,
+  .campaign-menu > section, dialog[open],
   .map-tools > details[open] > div, .airfield-aircraft-fan { animation: surface-in .2s ease-out; }
 }
 @media (hover: hover) {

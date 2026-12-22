@@ -213,9 +213,17 @@ export function economyQuotesFor(state: SidePlanningContext, target: EconomyTarg
   return ACTIONS.flatMap(action => action.quote(state, target) ?? [])
 }
 
+export function formationRepairQuotes(state: SidePlanningContext) {
+  const repairs = new Map<string, EconomyActionQuote>()
+  for (const { id } of state.formations) {
+    const quote = economyQuotesFor(state, { kind: 'squadron', id }).find(item => item.id === 'repair-formation')
+    if (quote) repairs.set(id, quote)
+  }
+  return repairs
+}
+
 export function economyAttentionTargets(state: SidePlanningContext): EconomyTarget[] {
-  return state.formations.map(squadron => ({ kind: 'squadron' as const, id: squadron.id }))
-    .filter(target => economyQuotesFor(state, target).some(quote => quote.id === 'repair-formation'))
+  return Array.from(formationRepairQuotes(state).values(), quote => quote.target)
 }
 
 export function findMatchingEconomyQuote(quotes: EconomyActionQuote[], pending: Pick<EconomyCommand, 'actionId' | 'target' | 'upgradeId'> | undefined) {

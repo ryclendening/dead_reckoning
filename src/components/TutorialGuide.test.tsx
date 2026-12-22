@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { createTutorial, createTutorialExercise, trainingDefenseStation, TRAINING_SEARCH } from '../game/tutorial'
 import { placeInitialAsset, validateInitialPlacement } from '../game/campaignPlacement'
 import { resetMapOrder } from '../game/mapPlanning'
-import { CommandShelf, PlanningChitRail, TopBar } from './Hud'
+import { FormationRoster } from './FormationRoster'
+import { CommandShelf, TopBar } from './Hud'
 import { calloutPosition } from './MapAnchor'
 import { campaignLesson, TutorialGuide, tutorialLesson } from './TutorialGuide'
 
@@ -74,11 +75,15 @@ describe('planning side list', () => {
     reviewedIds: new Set(['raven']), onSelect: noop, onClose: noop }
 
   it('shows saved orders and keeps other flights selectable in normal play', () => {
-    const list = renderToStaticMarkup(<PlanningChitRail {...props} selectedId="viper"/>)
-    expect(list).toContain('RAVEN 3, planned')
+    const list = renderToStaticMarkup(<FormationRoster {...props} selectedId="viper"/>)
+    expect(list).toContain('3 flights')
+    expect(list).toContain('RAVEN 3, planned, Recon')
+    expect(list).toContain('VIPER 1, Editing route, Fighter, 4 of 4 aircraft, 100% strength')
+    expect(list).toContain('FALCON 2, No orders')
+    expect(list).toContain('class="flight-status"')
     expect(list).toMatch(/aria-label="VIPER 1,[^"]+" aria-pressed="true"/)
     expect(list).not.toContain('disabled=""')
-    const guided = renderToStaticMarkup(<PlanningChitRail {...props} requiredId="viper"/>)
+    const guided = renderToStaticMarkup(<FormationRoster {...props} requiredId="viper"/>)
     expect(guided).toMatch(/aria-label="RAVEN 3,[^>]*disabled=""/)
     expect(guided.match(/disabled=""/g)).toHaveLength(2)
     expect(renderToStaticMarkup(<TutorialGuide {...defaults} order="escort" rosterOpen/>)).toContain('Select VIPER 1')
@@ -87,10 +92,11 @@ describe('planning side list', () => {
   it('only lists flights assigned to the chosen runway', () => {
     const fob = { ...plan.playerAssets[0], kind: 'fob' as const, id: 'forward', basedFormationIds: ['viper'] }
     const bases = [...plan.playerAssets, fob]
-    const list = renderToStaticMarkup(<PlanningChitRail {...props} bases={bases} activeBaseId="forward"/>)
+    const list = renderToStaticMarkup(<FormationRoster {...props} bases={bases} activeBaseId="forward"/>)
+    expect(list).toContain('1 flight')
     expect(list).toContain('VIPER 1')
     expect(list).not.toContain('RAVEN 3')
-    expect(renderToStaticMarkup(<PlanningChitRail {...props} bases={bases}/>)).not.toContain('VIPER 1')
+    expect(renderToStaticMarkup(<FormationRoster {...props} bases={bases}/>)).not.toContain('VIPER 1')
   })
 
   it('gates Done while the required order is incomplete', () => {

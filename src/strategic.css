@@ -242,9 +242,11 @@
   .phase-execute .map-tools > :is(details, button) > summary svg, .phase-execute .map-tools > button svg { display: none; }
 }
 /* Live playback and formation details */
-.phase-execute .execute-hud {
-  --dock-width: 660px;
+.game-frame {
+  --dock-width: 840px;
   --dock-gap: max(18px, env(safe-area-inset-bottom));
+}
+.phase-execute .execute-hud {
   background: linear-gradient(0deg, #020d165c, transparent 26%);
   z-index: 10;
 }
@@ -348,7 +350,7 @@
 .phase-execute .unit-inspector { max-height: calc(100% - 100px); overflow: auto; }
 .phase-execute .unit-inspector button { width: 44px; height: 44px; cursor: pointer; }
 @media (max-width: 760px), (max-height: 500px) {
-  .phase-execute .execute-hud { --dock-gap: var(--safe-bottom); }
+  .game-frame { --dock-gap: var(--safe-bottom); }
   .phase-execute .execute-view-controls { gap: 4px; }
   .phase-execute .execute-view-controls button, .execute-clock, .execution-shelf-main .execution-roster-toggle {
     font-size: 13px;
@@ -477,6 +479,11 @@
 .planning-route-notice { margin: 0; color: #ffd291; font: 600 12px/1.25 Inter, sans-serif; }
 .pvp-base-health { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 20px; padding: 5px 8px; background: #141d17; border-bottom: 1px solid #435b48; color: #b7cab9; font: 600 13px/1.25 Inter, sans-serif; }
 .pvp-base-health b { margin-left: 4px; color: #eef0df; }
+.pvp-team-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px 16px; padding: 4px 8px; background: #101814; border-bottom: 1px solid #34483c; color: #d6e2d8; font: 700 11px/1.25 Inter, sans-serif; letter-spacing: .035em; }
+.pvp-team-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.pvp-team-legend i { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px #07100c; }
+.pvp-team-legend .blue-force-swatch { background: #4ba8ff; }
+.pvp-team-legend .red-force-swatch { background: #ef625d; }
 
 .airfield-pip-list {
   flex-wrap: wrap;

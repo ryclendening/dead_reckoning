@@ -1,5 +1,4 @@
-import { FormationChip } from './FormationChip'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ConfirmAction } from './ConfirmAction'
 import { PhaseHelp } from './PhaseHelp'
 import { ClipboardList, Menu, X, Plane, PlaneLanding, PlaneTakeoff, Fuel, AlertTriangle, Bomb as BombIcon, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, Eye, List, LocateFixed, RotateCcw, Trash2, Undo2 } from 'lucide-react'
@@ -74,26 +73,6 @@ export function TopBar({ round, phase, debugScenario, onDebugScenario, onReboot,
 
 export type PlanningStep = 'idle' | 'route'
 
-export function PlanningChitRail({squadrons,bases,activeBaseId,selectedId,reviewedIds,repairIds,onSelect,onClose,requiredId,serviceMode=false}:{
-  squadrons:Squadron[]; bases:Asset[]; activeBaseId:string; selectedId?:string; reviewedIds:Set<string>
-  repairIds?:ReadonlySet<string>; onSelect:(id:string)=>void; onClose:()=>void; requiredId?:string; serviceMode?:boolean
-}){
-  const roster=useRef<HTMLDivElement>(null)
-  useEffect(()=>{
-    if(requiredId)roster.current?.querySelector('button:enabled')?.scrollIntoView({block:'nearest'})
-  },[requiredId])
-  const group=formationBaseGroups(squadrons,bases).find(item=>item.base.id===activeBaseId)
-  if(!group)return null
-  const flights=squadrons.filter(item=>item.aircraft>0&&group.formationIds.includes(item.id))
-  return <aside className="planning-roster" aria-label={`${airfieldLabel(group.base)} ${serviceMode?'aircraft':'planning'} list`}>
-    <button type="button" aria-label="Close aircraft list" onClick={onClose}>{airfieldLabel(group.base)}<X/></button>
-    <div ref={roster}>{flights.length ? flights.map(item=><FormationChip key={item.id} flight={item} showCount
-      selected={item.id===selectedId} cue={serviceMode?(repairIds?.has(item.id)?'repair':undefined):reviewedIds.has(item.id)?'planned':undefined}
-      disabled={item.status==='trapped'||(requiredId!==undefined&&requiredId!==item.id)}
-      onSelect={()=>onSelect(item.id)}/>) : <small>No aircraft</small>}</div>
-  </aside>
-}
-
 interface CommandShelfProps {
   squadrons: Squadron[]
   squadron: Squadron
@@ -165,11 +144,11 @@ export function CommandShelf({
       {editing?<>
         <button type="button" className="plan-icon" aria-label="Undo last waypoint" title="Undo waypoint" disabled={!onUndoWaypoint} onClick={onUndoWaypoint}><Undo2/><span>Undo</span></button>
         <button type="button" className="plan-icon" aria-label={editingReturn?'Clear return':isBomber?'Clear route':'Reset order'} title={editingReturn?'Clear return':isBomber?'Clear route':'Reset order'} disabled={!hasRoute} onClick={onClear}><Trash2/><span>Reset</span></button>
-        {onRouteLegChange?<button type="button" className="plan-icon" aria-pressed={editingReturn} aria-label={editingReturn?'Edit outbound route':'Edit return route'}
-          title={editingReturn?'Outbound':'Return'} onClick={()=>onRouteLegChange(editingReturn?'route':'return')}>
+        <button type="button" className="plan-icon" disabled={!onRouteLegChange} aria-pressed={editingReturn} aria-label={editingReturn?'Edit outbound route':'Edit return route'}
+          title={editingReturn?'Outbound':'Return'} onClick={()=>onRouteLegChange?.(editingReturn?'route':'return')}>
           {editingReturn?<PlaneTakeoff/>:<PlaneLanding/>}
           <span>{editingReturn?'Outbound':'Return'}</span>
-        </button>:null}
+        </button>
         {isFighter&&!editingReturn&&(!trainingOrder||trainingOrder==='escort')?<select className="planning-escort" aria-label="Escort flight" value={squadron.protectedTargetId??''} onChange={event=>onProtectFlight?.(event.target.value)}>
           <option value="" disabled>Escort</option>
           {eligibleEscorts.map(flight=><option key={flight.id} value={flight.id}>{flight.callsign}</option>)}
