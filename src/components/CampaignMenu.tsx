@@ -69,7 +69,7 @@ export function CampaignMenu({ saved, savedOnline = false, onContinueOnline, onC
         START AUTHORED OPERATION <ArrowRight aria-hidden="true"/>
       </button>
       <button type="button" className="menu-skirmish" onClick={() => start()}>
-        <span><b>{saved?'REPLACE WITH SKIRMISH':'START SKIRMISH'}</b><small>Ten-round base destruction race</small></span>
+        <span><b>START SKIRMISH</b><small>Ten-round base destruction race</small></span>
         <ArrowRight aria-hidden="true"/>
       </button>
       <p className="menu-footnote"><Save aria-hidden="true"/>Progress saves automatically on this device</p>

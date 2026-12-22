@@ -77,6 +77,8 @@ export interface Asset {
   id: string; kind: AssetKind; position: Point
   intel: IntelLevel; confidence: number; health: number; maxHealth: number; hidden: boolean; struck: boolean
   name?: string; operational?: boolean; capacity?: number; basedFormationIds?: string[]; upgrades?: UpgradeId[]
+  /** Persistent smoke mark for an authored starting damage state. */
+  smoking?:boolean
   defenseSurvey?: DefenseSurvey
   /** For mobile enemy sites, the confirmed report can differ from the simulation position. */
   lastObservedPosition?: Point

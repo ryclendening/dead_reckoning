@@ -114,6 +114,7 @@ function validAsset(value: unknown): value is Asset {
       || !nonnegative(value.health) || !finite(value.maxHealth) || value.maxHealth <= 0 || value.health > value.maxHealth
       || typeof value.hidden !== 'boolean' || typeof value.struck !== 'boolean') return false
   if (value.operational !== undefined && typeof value.operational !== 'boolean') return false
+  if (value.smoking !== undefined && typeof value.smoking !== 'boolean') return false
   if (value.capacity !== undefined && (!Number.isInteger(value.capacity) || !finite(value.capacity) || value.capacity < 1)) return false
   if (value.basedFormationIds !== undefined && !strings(value.basedFormationIds)) return false
   if (!validUpgrades(value.upgrades)) return false

@@ -74,10 +74,11 @@ const fragmentShader = /* glsl */ `
   }
 `
 
-export function GroundDamageEffect({ damage, sceneClock, debrief }: {
+export function GroundDamageEffect({ damage, sceneClock, debrief, persistent=false }: {
   damage: GroundDamageVisual
   sceneClock: FrameClock
   debrief: boolean
+  persistent?:boolean
 }) {
   const { site, impactAt, severity } = damage
   const mesh = useRef<Mesh<BufferGeometry, ShaderMaterial>>(null)
@@ -101,8 +102,8 @@ export function GroundDamageEffect({ damage, sceneClock, debrief }: {
     const { uTime, uSeverity, uAftermath, uBurst } = visual.material.uniforms
     uTime.value = clock.elapsedTime
     uSeverity.value = severity
-    uAftermath.value = debrief ? 1 : clamp01((age - .12) / .72)
-    uBurst.value = debrief ? 1 : clamp01(age / .85)
+    uAftermath.value = persistent || debrief ? 1 : clamp01((age - .12) / .72)
+    uBurst.value = persistent || debrief ? 1 : clamp01(age / .85)
   })
 
   return <Billboard position={[site.position[0], .24, site.position[1]]}>

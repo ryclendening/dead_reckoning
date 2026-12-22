@@ -1,7 +1,8 @@
 import type { CpuDifficulty } from './cpu/types'
 import { createMatch, enemyBaseFor } from './data'
+import { prepareCpuRound } from './cpu/planner'
 import { snapToHex } from './hex'
-import type { CampaignMissionId, GeographyArchetype, MatchState, Point, WorldBounds } from './types'
+import type { Asset, CampaignMissionId, GeographyArchetype, MatchState, Point, Squadron, WorldBounds } from './types'
 import type { CampaignWorldScenarioLayout } from './world'
 
 export interface CampaignMissionDefinition {
@@ -64,13 +65,58 @@ function landForwardFieldClearance(state:MatchState,field:Point):MatchState {
   return {...state,world:{...state.world,terrain:{...terrain,cells}}}
 }
 
+function fourFighterDefenseRoster(state:MatchState):Squadron[] {
+  const callsigns=['VIPER 1','FALCON 2','HAWK 3','EAGLE 4']
+  const home=state.playerAssets.find(asset=>asset.kind==='base')!.position
+  return state.squadrons.filter(squadron=>['viper','falcon','raven','ghost'].includes(squadron.id)).map((squadron,index)=>{
+    const angle=index*Math.PI/2-Math.PI/2
+    const station=snapToHex([home[0]+Math.cos(angle)*5,home[1]+Math.sin(angle)*5])
+    return {...squadron,callsign:callsigns[index],role:'fighter',mission:'defensive-cap',aircraftTypeId:'f16',
+      route:[home,station,home],routeIngress:[home,station],sortieOrdered:false} as Squadron
+  })
+}
+
+function copiedSite(source:Asset,id:string,name:string,origin:Point,offset:Point):Asset {
+  return {...source,id,name,position:snapToHex([origin[0]+offset[0],origin[1]+offset[1]])}
+}
+
 /** Creates a reproducible, playable opening state for one authored operation. */
 export function createCampaignMission(id:CampaignMissionId,campaignSeed:number,difficulty:CpuDifficulty='medium'):MatchState {
   const definition=campaignMission(id),seed=campaignMissionSeed(campaignSeed,id)
   let match=createMatch(seed,difficulty,true,undefined,definition.scenario)
-  const activeFormations=match.squadrons.filter(squadron=>['viper','falcon','raven'].includes(squadron.id))
+  const activeFormations=id==='ridge-defense'?fourFighterDefenseRoster(match):match.squadrons.filter(squadron=>
+    id==='coastal-recon'?['viper','falcon','raven','ghost'].includes(squadron.id):['viper','falcon','raven'].includes(squadron.id))
   const activeIds=activeFormations.map(squadron=>squadron.id)
-  match={...match,squadrons:activeFormations,playerAssets:match.playerAssets.map(asset=>asset.kind==='base'?{...asset,basedFormationIds:activeIds}:asset),selectedId:'raven',phase:'plan',setup:undefined,campaignMission:{id,seed}}
+  match={...match,squadrons:activeFormations,playerAssets:match.playerAssets.map(asset=>asset.kind==='base'?{...asset,basedFormationIds:activeIds}:asset),selectedId:id==='ridge-defense'?'viper':'raven',phase:'plan',setup:undefined,campaignMission:{id,seed}}
+  if(id==='ridge-defense'){
+    const base=match.playerAssets.find(asset=>asset.kind==='base')!
+    const sam=match.playerAssets.find(asset=>asset.kind==='sam')!
+    const aaa=match.playerAssets.find(asset=>asset.kind==='aaa')!
+    match.playerAssets.push(
+      copiedSite(sam,'p-sam-2','SAM BATTERY 2',base.position,[0,2.7]),
+      copiedSite(sam,'p-sam-3','SAM BATTERY 3',base.position,[-4.1,1.4]),
+      copiedSite(aaa,'p-aaa-2','AAA BATTERY 2',base.position,[4.1,1.5]),
+    )
+    match.playerAssets=match.playerAssets.map(asset=>asset.kind==='base'?{...asset,health:58,smoking:true}:asset)
+    match.playerBaseHealth=58
+    const enemyBase=enemyBaseFor(match.world)
+    const fighter=match.cpu!.formations.find(formation=>formation.id==='red-fighter')!
+    const reinforcements:Squadron[]=[1,2].map((index)=>({...fighter,
+      id:`red-reinforcement-fighter-${index}`,callsign:index===1?'RAIDER 3':'RAIDER 4',
+      route:[enemyBase],routeIngress:[enemyBase],sortieOrdered:false,
+    }))
+    match={...match,cpu:{...match.cpu!,formations:[...match.cpu!.formations,...reinforcements],plan:undefined}}
+    match=prepareCpuRound(match)
+  }
+  if(id==='coastal-recon'){
+    const enemyBase=enemyBaseFor(match.world)
+    const sam=match.enemyAssets.find(asset=>asset.kind==='sam')!
+    const aaa=match.enemyAssets.find(asset=>asset.kind==='aaa')!
+    match.enemyAssets.push(
+      copiedSite(sam,'e-sam-2','ENEMY SAM 2',enemyBase,[0,-3.8]),
+      copiedSite(aaa,'e-aaa-2','ENEMY AAA 2',enemyBase,[-3.9,-1.2]),
+    )
+  }
   if(id==='forward-staging'){
     const home=match.playerAssets.find(asset=>asset.kind==='base')!.position
     const enemy=enemyBaseFor(match.world)

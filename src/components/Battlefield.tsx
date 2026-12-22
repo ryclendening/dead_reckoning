@@ -10,7 +10,7 @@ import { GroundSiteLabels } from './GroundSiteLabel'
 import { FighterAirframe } from './FighterAirframe'
 import { WeaponEffectVisual } from './WeaponEffectVisual'
 import { GroundDamageEffect, GroundScorch } from './GroundDamageEffect'
-import { groundDamageAt } from './groundDamagePresentation'
+import { groundDamageAt, type GroundDamageVisual } from './groundDamagePresentation'
 import { circleUnionPaths } from './circleUnion'
 import { DogfightWake } from './DogfightWake'
 import { TerrainRelief, useTerrainRelief } from './TerrainRelief'
@@ -891,6 +891,9 @@ function BattlefieldScene({online,rosterId,searchZone,squadrons,assets,playerAss
   const struckSiteIds=new Set(groundDamage.map(damage=>damage.site.id))
   const scorchedSites=[...projectedPlayerAssets,...visibleEnemyAssets].filter(asset=>
     asset.health<asset.maxHealth&&(asset.health>0||struckSiteIds.has(asset.id)))
+  const persistentSmoke:GroundDamageVisual[]=displayedPlayerAssets.filter(asset=>asset.smoking&&!struckSiteIds.has(asset.id)).map(site=>({
+    site,impactAt:0,damage:site.maxHealth-site.health,severity:Math.max(0,Math.min(1,1-site.health/site.maxHealth)),
+  }))
   const recoveryById=useMemo(()=>new globalThis.Map((executionResult?.recoveryOutcomes??[]).map(outcome=>[outcome.formationId,outcome])),[executionResult])
   const friendlyDefenseSites=phase==='deploy'&&positionedPlacementIds
     ? displayedPlayerAssets.filter(asset=>positionedPlacementIds.includes(asset.id))
@@ -1107,6 +1110,7 @@ function BattlefieldScene({online,rosterId,searchZone,squadrons,assets,playerAss
     }):null}
     {scorchedSites.map(site=><GroundScorch key={site.id} site={site}/>)}
     {groundDamage.map(damage=><GroundDamageEffect key={damage.site.id} damage={damage} sceneClock={sceneClock} debrief={phase==='debrief'}/>)}
+    {persistentSmoke.map(damage=><GroundDamageEffect key={`smoke-${damage.site.id}`} damage={damage} sceneClock={sceneClock} debrief={phase==='debrief'} persistent/>)}
     {phase==='debrief'&&executionResult?<DebriefMapOverlay sites={debriefSites} focusPoint={focusPoint} focusedEvent={focusedDebriefEvent} onFocus={onDebriefFocus}/>:null}
     <mesh position={[presentationCenter[0],.001,presentationCenter[1]]} rotation={[-Math.PI/2,0,0]} onPointerDown={down} onPointerMove={mapMove} onClick={mapClick} onPointerLeave={()=>setConstructionHover(undefined)}><planeGeometry args={[boundsWidth(resolvedPresentationBounds),boundsDepth(resolvedPresentationBounds)]}/><meshBasicMaterial transparent opacity={0} depthWrite={false}/></mesh>
   </AircraftSilhouette>
