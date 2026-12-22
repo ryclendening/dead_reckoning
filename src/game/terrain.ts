@@ -31,9 +31,9 @@ function classify(archetype: GeographyArchetype, seed: number, x: number, z: num
 }
 
 /** Deterministic geography snapshot. The safe deployment clearings keep all opening assets on land. */
-export function generateTerrainMap(seed: number, bounds: {minX:number;maxX:number;minZ:number;maxZ:number}, safeStarts: Point[] = []): TerrainMap {
+export function generateTerrainMap(seed: number, bounds: {minX:number;maxX:number;minZ:number;maxZ:number}, safeStarts: Point[] = [], forcedArchetype?: GeographyArchetype): TerrainMap {
   const archetypes: GeographyArchetype[] = ['coast','highlands','islands']
-  const archetype = archetypes[Math.abs(seed) % archetypes.length]
+  const archetype = forcedArchetype ?? archetypes[Math.abs(seed) % archetypes.length]
   const cellSize = .75
   const width = Math.floor((bounds.maxX-bounds.minX)/cellSize+1e-6)+1
   const height = Math.floor((bounds.maxZ-bounds.minZ)/cellSize+1e-6)+1

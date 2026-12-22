@@ -20,6 +20,7 @@ const missions = new Set(['defensive-cap', 'forward-patrol', 'transit', 'search-
 const assetKinds = new Set(['base', 'fob', 'decoy', 'radar', 'sam', 'aaa'])
 const intelLevels = new Set(['unknown', 'suspected', 'probable', 'confirmed'])
 const setupStages = new Set(['allocate', 'place', 'review'])
+const campaignMissionIds = new Set(['ridge-defense', 'coastal-recon', 'forward-staging'])
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -49,6 +50,9 @@ function validWorld(value: unknown): boolean {
   const territory = value.friendlyTerritory
   const terrain = value.terrain
   return finite(value.seed) && text(value.startRegionId)
+    && (value.enemyStartSeparation === undefined || record(value.enemyStartSeparation)
+      && finite(value.enemyStartSeparation.min) && finite(value.enemyStartSeparation.max)
+      && value.enemyStartSeparation.min >= 0 && value.enemyStartSeparation.min <= value.enemyStartSeparation.max)
     && (value.layoutVersion === undefined || value.layoutVersion === 1 || value.layoutVersion === 2)
     && [bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ, presentation.minX, presentation.maxX, presentation.minZ, presentation.maxZ].every(finite)
     && finite(bounds.minX) && finite(bounds.maxX) && finite(bounds.minZ) && finite(bounds.maxZ)
@@ -225,6 +229,9 @@ export function normalizeMatch(input: unknown): MatchState {
       || !Array.isArray(input.discoveredBoundaries) || !input.discoveredBoundaries.every(segment => record(segment)
         && ['north', 'east', 'south', 'west'].includes(String(segment.edge)) && finite(segment.coordinate) && finite(segment.from) && finite(segment.to) && segment.from <= segment.to)
       || input.debugScenario !== undefined && !DEBUG_SCENARIOS.includes(input.debugScenario as DebugScenario)) return fallback(input)
+  if (input.campaignMission !== undefined && (!record(input.campaignMission)
+      || !campaignMissionIds.has(String(input.campaignMission.id))
+      || !Number.isInteger(input.campaignMission.seed) || input.campaignMission.seed !== input.seed)) return fallback(input)
 
   const squadrons = input.squadrons as Squadron[]
   const enemyAssets = input.enemyAssets as Asset[]

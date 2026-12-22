@@ -29,6 +29,8 @@ export interface CampaignWorld {
   presentationBounds:WorldBounds
   startRegionId:string
   friendlyTerritory:FriendlyTerritory
+  /** Optional distance band used to reproduce an authored opponent start. */
+  enemyStartSeparation?:{min:number;max:number}
   /** Absent on legacy saves and deterministic tactical fixtures. */
   terrain?:TerrainMap
 }
@@ -284,6 +286,8 @@ export interface MatchState {
   discoveredBoundaries: BoundarySegment[]
   economy: EconomyState
   setup?: CampaignSetupState
+  campaignMission?: { id: CampaignMissionId; seed: number }
   debugScenario?: DebugScenario
 }
+export type CampaignMissionId = 'ridge-defense' | 'coastal-recon' | 'forward-staging'
 export type DebugScenario = 'campaign' | 'fighter-duel' | 'fighter-2v1' | 'fighter-tail' | 'fighter-head-on' | 'fighter-reversed' | 'fighter-recon' | 'neutral-los' | 'radar-intercept' | 'reaction-interrupt' | 'parallel-engagements' | 'recon-pursuit' | 'recon-recovery' | 'recon-edge' | 'recon-loss' | 'fob-recovery' | 'fob-divert' | 'fob-stranded' | 'fob-trapped'
