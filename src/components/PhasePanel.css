@@ -151,17 +151,13 @@
   box-shadow: 0 2px 6px #0007;
 }
 .fighter-order-label.protect { --order-color: #89dbff; }
-.fighter-order-label.radar {
-  --order-color: #deb477;
-  padding: 3px 5px;
-  border-style: dashed;
-}
 .fighter-order-label strong {
   color: var(--order-color);
   font: 800 13px/1 'Barlow Condensed', sans-serif;
   letter-spacing: .35px;
 }
 .fighter-order-label span { font: 600 10px/1.2 Inter, sans-serif; }
+.fighter-order-label.protect .effect { color: #baf1c8; }
 @media (max-width: 640px) {
   .fighter-order-label.patrol { transform: translateY(-6px); }
 }

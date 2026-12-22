@@ -26,7 +26,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
     tips: [
       ['Choose a formation', 'Tap a runway or its aircraft count to open the side list. Choose a flight, plot its route, then select the next flight to confirm and switch. Done confirms the last route. Use Airfield to find a runway. Flights without orders stay grounded. Tap the runway itself to set a destination while editing.'],
       ['Fighter orders', 'Plot a patrol on the map. For Protect, click the last waypoint, then click the ring edge. On a touch screen, drag from the last waypoint and release at the edge. Use the P marker to resize an existing ring. Drag open map space to pan. Select a friendly airfield for Transit or use Escort for a flight with a confirmed order.'],
-      ['Hunting and patrol time', 'The solid Protect ring marks the area to hold. Forward Patrol follows the arrows and can chase visible contacts beyond the shaded radar band. Radar-only tracks must be inside the band. Fighters repeat the patrol until they need the remaining fuel to land. Escorts also leave when the flight they’re protecting turns back.'],
+      ['Hunting and patrol time', 'The solid Protect ring marks the area to hold. Forward Patrol follows the arrows and can chase visible aircraft beyond the shaded band. Fighters repeat the patrol until they need the remaining fuel to land. Escorts also leave when the flight they’re protecting turns back.'],
       ['Inspect a site', 'Tap a site to see HP and status. A recovered Survey Pod flight reveals the site’s range ring, dated to the round it was surveyed.'],
       defenseCoverageTip,
       territoryBordersTip,
@@ -44,7 +44,8 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
     title: 'Execution',
     tips: [
       ['Follow the action', 'Select a flight to track it. Free look lets you pan the map. Use 1× or 2× to change playback speed.'],
-      ['Read contacts', 'Radar can show a track before its aircraft type is identified. Newly spotted ground sites appear while an aircraft can observe them.'],
+      ['Aircraft detection range', 'The green sweep and its four range marks show the tracked flight’s visual detection radius. Ground radar can separately share radar contacts with fighters.'],
+      ['Read contacts', 'Ground radar can show an unknown track before its aircraft type is identified. Newly spotted ground sites appear while an aircraft can observe them.'],
       defenseCoverageTip,
       territoryBordersTip,
       ['Read the opening position', 'A green aircraft outline marks an advantageous entry into the dogfight. A dashed red outline marks a disadvantaged entry. The outlines stay visible through the fight.'],

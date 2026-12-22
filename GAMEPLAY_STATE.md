@@ -120,9 +120,10 @@ Current ranges, in map units:
 - AAA engagement: `1.9` standalone, `2.85` when linked to radar.
 - Fighter visual detection at full strength: `4.2`.
 - Recon visual detection at full strength: `4.9`.
+- Bomber visual detection at full strength: `3.4`.
 - Fixed-site observation: `8` for recon and `3.8` for fighters and bombers. Recon can detect an operating radar’s emissions up to `1.6` beyond its detection radius, normally `8` from the site. Fighters and bombers use their ordinary `3.8`-unit observation radius for radar sites.
 
-Aircraft visual range is multiplied by `0.68 + 0.32 × strength fraction`; destroyed formations produce no contacts.
+Aircraft visual range is multiplied by `0.68 + 0.32 × round-opening strength fraction`; destroyed formations produce no contacts. Aircraft do not have modeled onboard radar. Friendly ground radar separately distributes radar tracks to fighters.
 
 ## Planning, Routes, Fuel, and Basing
 
@@ -253,6 +254,8 @@ Direct fighter combat interrupts a fighter's recon pursuit. When combat or pursu
 - The match header shows the round and limit, highlights the current phase, and provides the menu, help, and relevant PvP status. The phase list omits Deploy after round one and collapses to the current phase on narrow screens. Map controls group objectives, current and last-seen tracks, and tactical events into compact disclosures. Execute shows the followed route, its responsibility, authorized contacts, relevant weapon coverage, the sortie rail and formation shelf. Camera and playback controls sit above the bottom shelf.
 - Friendly formation glyphs distinguish intercept, recon pursuit, and recovery with one status disc. Dogfights use their shared engagement cue and fighter silhouette highlights. A selected unit card has a tinted border and opens the common inspector; the existing formation status shelf and route remain available.
 - Execute keeps assigned fighter mission separate from live activity in the selected formation details. The followed Protect fighter's circle tracks its selected friendly flight's authoritative position. Short events report pursuit breakoff and escort completion once, distinguishing a protected flight's recovery from its destruction.
+- While tracking an airborne friendly formation in Execute, a green fan sweeps across the terrain beneath it. The fan's curved edge and four faint range marks show the formation's visual detection radius. Reduced motion shows the marks and terrain tint without the moving fan. Free look, landing, and destruction remove the overlay.
+- While sizing or reviewing a static Protect ring in Plan, its boxed label has two lines: **Protect area** and **Enemy hit chance −12%**. It describes the existing reduction to hostile fighter hit chance while the Protect fighter is inside the ring. Combat rules are unchanged.
 - During Execute, aircraft position and facing interpolate from authoritative `UnitTrack` snapshots on one shared scene clock capped at the latest snapshot. After a rendering delay the clock catches up to within one simulation tick of the latest snapshot. Facing remains a valid direction through exact waypoint arrivals, zero-distance movement, holding, and recovery; interpolation retains the incoming heading when an older recorded arrival has zero-length facing. Strength, aircraft count, action, selected-formation details, camera follow, live terrain reveal, and active coverage remain on the current authoritative snapshot. Hostile interpolation requires a current contact and starts no earlier than that contact window; no exact hostile position is rendered before detection. Original mission routes do not reconstruct live aircraft positions.
 - Debrief replaces full flight traces and routine event dots with numbered event sites: dogfights, recon pursuits/return fire, air defense, aircraft losses, ground-strike impacts, and recovered fixed-site intelligence. Nearby reports share one map pin and site number. When site pins get too close together on screen, they share one count. Tap the count to zoom in, or select any event in the feed to locate its site at the current zoom. Tap a stack at one site to fan out its report categories. The chronological feed contains each report and is linked to the map. Debrief camera limits include reported sites, allowing focus outside recovered terrain. Aircraft silhouettes and distinct symbols match the key under **?**. Loss markers use recorded aircraft-count decreases, anchored to the latest resolved hit when combat-exit pip reconciliation is delayed. Fuel exhaustion is labeled separately. Enemy losses require confirmed attrition and a legitimate contact at the recorded loss/hit time; unobserved crash locations stay hidden even if aggregate losses are confirmed. Enemy-only engagements are excluded. The simulation, attrition totals, and intelligence rules are unchanged.
 - During a dogfight the formations split into individual aircraft around the engagement point. Low pairs fly tight pursuit turns while high pairs cross in climbing figure eights. Aircraft face along their paths, bank into turns and leave tapered cyan or coral wakes. Bombers turn and bank more gently. New participants fly in from their own positions. Surviving aircraft rejoin their moving formation over 0.95 simulated seconds after exit. This motion uses the shared playback clock and leaves tactical positions, camera tracking, fuel, targeting, visibility, damage, and combat timing unchanged.
@@ -340,6 +343,12 @@ Available fixtures:
 This log keeps only current net changes. Superseded intermediate states belong in git history.
 
 ### 2026-12-21
+
+- Added a green sweep below the tracked friendly flight in Execute. Its curved edge and four marks show the round-opening visual detection radius in live play and online replay. Execute help distinguishes aircraft visual detection from ground radar tracks.
+
+### 2026-12-22
+
+- Clarified that the Execute sweep depicts visual detection range, not onboard radar, matching the engine's visual contact rules. Added an in-ring Plan label stating Protect's existing 12-percentage-point reduction to hostile fighter hit chance; combat values are unchanged. Removed the Forward Patrol map label for radar-only tracks and trimmed the same unfamiliar phrase from player-facing help and tutorial copy; interception rules are unchanged.
 
 - Resupply aircraft counts now open the left-side formation list used in Plan. The list is larger in both phases, and selecting a formation keeps the service card and repair actions in the Resupply bar; repair availability stays marked in the list. The formation upgrade action is a labeled button styled with the same clear button treatment as ground site upgrades.
 

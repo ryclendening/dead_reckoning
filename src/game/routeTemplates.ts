@@ -16,7 +16,7 @@ export const ROUTE_TEMPLATES:RouteTemplateDefinition[]=[
   {id:'bomb',label:'Bomb',shortLabel:'BOMB',description:'Plot up to twelve route points. Tap up to three confirmed ground sites to add bomb releases along the route.',roles:['bomber'],requiresTarget:false},
   {id:'transit',label:'Transit',shortLabel:'TRANSIT',description:'Fly to a friendly airfield without diverting to intercept contacts.',roles:['fighter','recon','bomber'],requiresTarget:true},
   {id:'defensive-cap',label:'Protect',shortLabel:'PROTECT',description:'Intercept contacts inside the cover ring. Stay on station until it’s time to refuel, or follow a friendly flight on escort.',roles:['fighter'],requiresTarget:true},
-  {id:'forward-patrol',label:'Forward Patrol',shortLabel:'FORWARD PATROL',description:'Chase aircraft you see and radar tracks inside the shaded corridor. Patrol until it’s time to refuel. Shots +10 points; incoming hits +6 points.',roles:['fighter'],requiresTarget:true},
+  {id:'forward-patrol',label:'Forward Patrol',shortLabel:'FORWARD PATROL',description:'Chase aircraft you see. Patrol until it’s time to refuel. Shots +10 points; incoming hits +6 points.',roles:['fighter'],requiresTarget:true},
   {id:'search-area',label:'Recon',shortLabel:'RECON',description:'Plot a route to observe enemy sites and map terrain.',roles:['recon'],requiresTarget:true},
 ]
 

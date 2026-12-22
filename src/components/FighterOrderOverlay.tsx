@@ -10,16 +10,18 @@ export const PATROL_ROUTE_COLOR = '#f4bd65'
 const DARK_STROKE = '#142023'
 const onMap = ([x, z]: Point, height: number): [number, number, number] => [x, height, z]
 
-function OrderLabel({ point, kind, title, detail }: {
+function OrderLabel({ point, kind, title, detail, effect }: {
   point: Point
-  kind: 'protect' | 'patrol' | 'radar'
+  kind: 'protect' | 'patrol'
   title: string
   detail?: string
+  effect?: string
 }) {
   return <Html center position={onMap(point, .36)} zIndexRange={[3, 3]} style={{ pointerEvents: 'none' }}>
     <div className={`fighter-order-label ${kind}`}>
       <strong>{title}</strong>
       {detail ? <span>{detail}</span> : null}
+      {effect ? <span className="effect">{effect}</span> : null}
     </div>
   </Html>
 }
@@ -39,7 +41,7 @@ export function ProtectArea({ center, radius, showLabel = false }: { center: Poi
       <Line points={boundary} color={DARK_STROKE} lineWidth={5} transparent renderOrder={8} {...flightLineLayer}/>
       <Line points={boundary} color={PROTECT_COLOR} lineWidth={2.7} transparent renderOrder={9} {...flightLineLayer}/>
     </group>
-    {showLabel ? <OrderLabel point={[center[0], center[1] - radius]} kind="protect" title="Protect" detail="Hold this area"/> : null}
+    {showLabel ? <OrderLabel point={[center[0], center[1] - radius]} kind="protect" title="Protect area" effect="Enemy hit chance −12%"/> : null}
   </>
 }
 
@@ -98,12 +100,11 @@ function PatrolCorridor({ path, halfWidth, approach, showLabels }: {
     }
   }, [path, halfWidth])
 
-  const { arrows, patrolLabel, radarLabel } = useMemo(() => {
+  const { arrows, patrolLabel } = useMemo(() => {
     const outbound = approach.length > 1 ? approach : path
     const arrows: [number, number, number][] = []
     let longestLeg = 0
     let patrolLabel = outbound.at(-1)!
-    let radarLabel = patrolLabel
 
     for (let index = 1; index < outbound.length; index++) {
       const [x, z] = outbound[index - 1]
@@ -119,10 +120,7 @@ function PatrolCorridor({ path, halfWidth, approach, showLabels }: {
       if (length > longestLeg) {
         longestLeg = length
         const side = sideZ > 0 ? -1 : 1
-        const midX = x + dx / 2
-        const midZ = z + dz / 2
         patrolLabel = [x + dx * .68 + side * sideX * 1.25, z + dz * .68 + side * sideZ * 1.25]
-        radarLabel = [midX - side * sideX * halfWidth * .78, midZ - side * sideZ * halfWidth * .78]
       }
 
       if (length < .65) continue
@@ -138,8 +136,8 @@ function PatrolCorridor({ path, halfWidth, approach, showLabels }: {
           tip, [tailX - sideX * .17, .1, tailZ - sideZ * .17])
       }
     }
-    return { arrows, patrolLabel, radarLabel }
-  }, [approach, path, halfWidth])
+    return { arrows, patrolLabel }
+  }, [approach, path])
 
   return <>
     <mesh position={onMap(corridor.center, .045)} rotation={[-Math.PI / 2, 0, 0]} renderOrder={6}>
@@ -153,7 +151,6 @@ function PatrolCorridor({ path, halfWidth, approach, showLabels }: {
     </> : null}
     {showLabels ? <>
       <OrderLabel point={patrolLabel} kind="patrol" title="Forward Patrol" detail="Chase visual contacts"/>
-      <OrderLabel point={radarLabel} kind="radar" title="Radar-only tracks"/>
     </> : null}
   </>
 }

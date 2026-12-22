@@ -23,7 +23,7 @@ import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber'
 import { Billboard, Html, Line, MapControls, Text } from '@react-three/drei'
 import * as THREE from 'three'
 import type { MapControls as MapControlsImpl } from 'three-stdlib'
-import { EXECUTION_SECONDS } from '../game/engine'
+import { effectiveSensorRange, EXECUTION_SECONDS } from '../game/engine'
 import { contactProjectionAt, observedGroundSiteIdsAt, projectEnemyGroundSite, projectGroundAssetAt, projectFriendlyUnitAt, projectHostileUnitAt, sampleUnitTrackForRender, unitTrackFor, type HostileUnitProjection } from '../game/executionProjection'
 import { axialToPoint, HEX_RADIUS, snapToHex } from '../game/hex'
 import { deriveFogMaskSize, MAPPED_RADIUS, updateLiveFogMask, updatePersistentFogMask } from '../game/fog'
@@ -226,6 +226,86 @@ const FogOfWar=memo(function FogOfWar({geometry,mappedAreas,observations,present
 
 // Decorative geometry should not pick a site that sits behind it.
 const ignoreRaycast = () => {}
+
+const sensorSweepVertexShader = `
+varying vec2 vMapPosition;
+void main() {
+  vMapPosition = position.xz;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`
+
+const sensorSweepFragmentShader = `
+uniform vec2 uCenter;
+uniform float uRadius;
+uniform float uSweepAngle;
+uniform float uSweepAmount;
+varying vec2 vMapPosition;
+void main() {
+  vec2 offset = (vMapPosition - uCenter) / uRadius;
+  float range = length(offset);
+  float pixel = clamp(fwidth(range), 0.003, 0.035);
+  if (range >= 1.0) discard;
+
+  const float pi = 3.14159265;
+  float angle = atan(offset.y, offset.x + 0.00001);
+  float behind = mod(uSweepAngle - angle + pi, 2.0 * pi) - pi;
+  float fan = smoothstep(-0.10, 0.03, behind)
+    * (1.0 - smoothstep(0.28, 1.65, behind));
+  float beam = exp(-abs(behind - 0.03) * 22.0);
+  float sweep = fan * uSweepAmount * smoothstep(0.015, 0.17, range);
+
+  float antialias = 1.0 - smoothstep(1.0 - pixel, 1.0, range);
+  float base = 0.075 * (1.0 - smoothstep(0.53, 1.0, range));
+  float lip = smoothstep(1.0 - 2.5 * pixel, 1.0 - pixel, range);
+  float markAngle = abs(mod(angle + pi / 4.0, pi / 2.0) - pi / 4.0);
+  float tick = smoothstep(0.92, 0.95, range)
+    * (1.0 - smoothstep(0.013, 0.013 + pixel, markAngle));
+
+  float highlight = max(tick * 0.50, sweep * max(beam, lip));
+  vec3 green = mix(vec3(0.24, 0.68, 0.43), vec3(0.60, 0.91, 0.69), highlight);
+  float opacity = base + sweep * (0.14 + 0.14 * beam + 0.16 * lip) + tick * 0.21;
+  gl_FragColor = vec4(green, antialias * opacity);
+}`
+
+const SENSOR_SWEEP_SECONDS = 7.5
+
+function TrackedSensorSweep({ geometry, radius, frame, track, seconds, sceneClock }: {
+  geometry: THREE.BufferGeometry
+  radius: number
+  frame: UnitFrame
+  track?: UnitTrack
+  seconds: number
+  sceneClock: FrameClock
+}) {
+  const material = useRef<THREE.ShaderMaterial>(null)
+  const elapsed = useRef(0)
+  const startAngle = useRef(Math.atan2(frame.facing[1] - frame.position[1], frame.facing[0] - frame.position[0]))
+  const [reduceMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const uniforms = useMemo(() => ({
+    uCenter: { value: new THREE.Vector2() },
+    uRadius: { value: 1 },
+    uSweepAngle: { value: 0 },
+    uSweepAmount: { value: 0 },
+  }), [])
+
+  useFrame((_, delta) => {
+    if (!material.current) return
+    const sample = sampleUnitTrackForRender(track, sceneClock.time, seconds) ?? frame
+    elapsed.current = (elapsed.current + delta) % SENSOR_SWEEP_SECONDS
+    // Update the live material's uniforms. Fiber copies the supplied uniform records.
+    const live = material.current.uniforms
+    live.uCenter.value.set(...sample.position)
+    live.uRadius.value = radius
+    live.uSweepAngle.value = startAngle.current + elapsed.current / SENSOR_SWEEP_SECONDS * Math.PI * 2
+    live.uSweepAmount.value = reduceMotion ? 0 : 1
+  })
+
+  return <mesh geometry={geometry} renderOrder={-7} raycast={ignoreRaycast}>
+    <shaderMaterial ref={material} uniforms={uniforms} transparent depthWrite={false}
+      polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} toneMapped={false}
+      vertexShader={sensorSweepVertexShader} fragmentShader={sensorSweepFragmentShader}/>
+  </mesh>
+}
 
 function Runway({asset,enemy=false,selected=false,onSelect}:{asset:Asset;enemy?:boolean;selected?:boolean;onSelect?:()=>void}){
   const forward=asset.kind==='fob'
@@ -759,7 +839,16 @@ function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,map
   }):undefined
   const selectedFrame=friendlyProjections.get(selected.id)?.frame
   const followSquadron=followId?squadrons.find(s=>s.id===followId):undefined
-  const followFrame=followId?(friendlyProjections.get(followId)?.frame??hostileProjections.get(followId)?.frame):undefined
+  const friendlyFollowFrame=followId?friendlyProjections.get(followId)?.frame:undefined
+  const friendlyFollowTrack=friendlyFollowFrame&&followId?unitTrackFor(executionResult,followId):undefined
+  const openingStrength=friendlyFollowTrack?.frames[0]?.strength
+  // Online replay squadrons already include the settled round's damage.
+  const trackedSensorRange=followSquadron?effectiveSensorRange({
+    ...followSquadron, strength:openingStrength??followSquadron.strength,
+  }):undefined
+  const followFrame=friendlyFollowFrame??(followId?hostileProjections.get(followId)?.frame:undefined)
+  const trackedAirborne = friendlyFollowFrame && friendlyFollowFrame.aircraft > 0
+    && !['grounded', 'trapped', 'recovered', 'destroyed'].includes(friendlyFollowFrame.mode)
   const followingDogfight = followId && dogfights.has(followId)
   const cameraFocus=focusPoint??(followId?(followFrame?.position??(phase==='execute'?undefined:followSquadron?.route[0])):undefined)
   const detectedEnemyIds=new Set(hostileProjections.keys())
@@ -905,6 +994,9 @@ function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,map
     <directionalLight position={[-7,8,5]} color="#ffe8c6" intensity={2.5} castShadow shadow-mapSize={[1024,1024]} shadow-autoUpdate={phase!=='execute'} shadow-needsUpdate/>
     <TerrainRelief geometry={reliefGeometry}/>
     <FogOfWar geometry={reliefGeometry} mappedAreas={mappedAreas} observations={liveMapObservations} presentationBounds={resolvedPresentationBounds} friendlyTerritory={resolvedTerritory}/>
+    {executing && trackedAirborne && friendlyFollowFrame && trackedSensorRange!==undefined ?
+      <TrackedSensorSweep key={followId} geometry={reliefGeometry} radius={trackedSensorRange}
+        frame={friendlyFollowFrame} track={friendlyFollowTrack} seconds={seconds} sceneClock={sceneClock}/> : null}
     {placementValidator?<HexOverlay bounds={resolvedPlanningBounds} isValid={placementValidator} color="#8bf5f7" opacity={.64}/>:null}
     <TerritoryOverlay territory={executing?friendlyTerritoryForAssets(resolvedTerritory,displayedPlayerAssets):resolvedTerritory} showBorders={showTerritoryBorders} showFobPlacementReach={phase==='adapt'&&construction?.kind==='fob'}/>{phase==='deploy'&&placement?<PlacementHex position={placement.position} placed={positionedPlacementIds?.includes(placement.id)??false}/>:null}{construction&&constructionPoint?<ConstructionPlacementGhost kind={construction.kind} position={constructionPoint} valid={construction.isValid(constructionPoint)}/>:null}
     {aaaOrigin?<group position={to3(aaaOrigin,.17)}>
@@ -913,7 +1005,7 @@ function BattlefieldScene({rosterId,searchZone,squadrons,assets,playerAssets,map
     {phase!=='debrief'?<FriendlyDefenseCoverage sites={friendlyDefenseSites} preview={previewDefenseSite} focusedId={selectedDefenseId}
       movedId={aaaMovedId} deploying={phase==='deploy'} overview={showDefenseCoverage}/>:null}
     {inspectedEnemyDefense?<SurveyedCoverage asset={inspectedEnemyDefense}/>:null}
-    {protectPreview?<ProtectArea center={protectPreview.center} radius={protectPreview.radius}/>:null}
+    {protectPreview?<ProtectArea center={protectPreview.center} radius={protectPreview.radius} showLabel/>:null}
     {searchZone && <group position={to3(searchZone.position,.12)}>
       <Ring radius={searchZone.radius} color="#ffbd58" opacity={1} dashed={false} lineWidth={3}/>
       <Billboard position={[0,.3,-searchZone.radius]}>

@@ -135,7 +135,7 @@ function planning(state: GuideState): Lesson {
         `Inside the ring, enemy fighter shots lose ${-FIGHTER_CAP_DEFENSE_DELTA * 100} percentage points of hit chance.`,
         `FALCON stops chasing ${DEFENSIVE_CAP_PURSUIT_BUFFER} map units beyond the ring. A dogfight already underway continues.`, action,
       ] : [
-        'VIPER can chase a visible aircraft beyond the corridor if fuel allows. Radar-only tracks must stay inside.',
+        'VIPER can chase a visible aircraft beyond the corridor if fuel allows.',
         `Patrolling raises VIPER’s hit chance by ${FIGHTER_PATROL_ATTACK_DELTA * 100} percentage points. Enemy fighters gain ${FIGHTER_PATROL_EXPOSURE_DELTA * 100} points against VIPER.`, action,
       ],
     }
