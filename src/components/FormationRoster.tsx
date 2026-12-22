@@ -34,14 +34,18 @@ interface RosterProps {
 export function FormationRoster({ squadrons, bases, activeBaseId, selectedId, requiredId, reviewedIds, service, onSelect, onClose }: RosterProps) {
   const roster = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (requiredId) roster.current?.querySelector('button:enabled')?.scrollIntoView({ block: 'nearest' })
-  }, [requiredId])
+    // Opening the route tools can reduce the space below the last visible card.
+    const target = requiredId ? 'button:enabled' : 'button[aria-pressed="true"]'
+    roster.current?.querySelector(target)?.scrollIntoView({ block: 'nearest' })
+  }, [activeBaseId, requiredId, selectedId])
   const group = formationBaseGroups(squadrons, bases).find(item => item.base.id === activeBaseId)
   if (!group) return null
   const flights = squadrons.filter(item => item.aircraft > 0 && group.formationIds.includes(item.id))
   const field = airfieldLabel(group.base)
   return <aside className="planning-roster" aria-label={`${field} ${service ? 'aircraft' : 'planning'} list`}>
-    <button type="button" aria-label="Close aircraft list" onClick={onClose}>{field}<X aria-hidden="true"/></button>
+    <button type="button" aria-label="Close aircraft list" onClick={onClose}>
+      {field}<small>{flights.length} {flights.length === 1 ? 'flight' : 'flights'}</small><X aria-hidden="true"/>
+    </button>
     <div key={activeBaseId} ref={roster}>
       {flights.length ? flights.map(flight => <FlightCard key={flight.id} flight={flight}
         selected={flight.id === selectedId} planned={!service && reviewedIds.has(flight.id)}

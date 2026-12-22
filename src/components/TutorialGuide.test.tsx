@@ -76,6 +76,7 @@ describe('planning side list', () => {
 
   it('shows saved orders and keeps other flights selectable in normal play', () => {
     const list = renderToStaticMarkup(<FormationRoster {...props} selectedId="viper"/>)
+    expect(list).toContain('3 flights')
     expect(list).toContain('RAVEN 3, planned, Recon')
     expect(list).toContain('VIPER 1, Editing route, Fighter, 4 of 4 aircraft, 100% strength')
     expect(list).toContain('FALCON 2, No orders')
@@ -92,6 +93,7 @@ describe('planning side list', () => {
     const fob = { ...plan.playerAssets[0], kind: 'fob' as const, id: 'forward', basedFormationIds: ['viper'] }
     const bases = [...plan.playerAssets, fob]
     const list = renderToStaticMarkup(<FormationRoster {...props} bases={bases} activeBaseId="forward"/>)
+    expect(list).toContain('1 flight')
     expect(list).toContain('VIPER 1')
     expect(list).not.toContain('RAVEN 3')
     expect(renderToStaticMarkup(<FormationRoster {...props} bases={bases}/>)).not.toContain('VIPER 1')

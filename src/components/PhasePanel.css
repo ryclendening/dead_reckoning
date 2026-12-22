@@ -867,6 +867,12 @@
   border: 0;
   cursor: pointer;
 }
+.planning-roster > button small {
+  margin-left: auto;
+  font: 600 13px var(--display);
+  letter-spacing: normal;
+  white-space: nowrap;
+}
 .planning-roster > button svg { flex: none; width: 17px; }
 .planning-roster > div {
   display: grid;
@@ -957,5 +963,7 @@
 @media (max-width: 345px) {
   .phase-plan .map-tools > details > summary, .game-frame.phase-plan .map-tools > button { padding-inline: 4px; }
   .planning-roster { width: 150px; }
+  .planning-roster > button { padding-inline: 6px; font-size: 14px; }
+  .planning-roster .formation-chip { gap: 2px; padding: 4px 5px; }
   .flight-heading > span svg { display: none; }
 }
