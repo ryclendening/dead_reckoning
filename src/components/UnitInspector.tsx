@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { ChevronRight, Crosshair, Radar, RadioTower, Rocket, Warehouse, X } from 'lucide-react'
 import { coverageSurveyFor, isDefenseSite } from '../game/defenseIntel'
 import { samStatusForPhase } from '../game/airDefense'
 import { effectiveDefenseProfile, radarRange } from '../game/equipmentRules'
@@ -70,30 +70,38 @@ function siteReadout({ asset, sites = [], phase, result, seconds, enemy }: Asset
   return 'Decoy runway'
 }
 
+const siteIcons = { base: Warehouse, fob: Warehouse, decoy: RadioTower, radar: Radar, sam: Rocket, aaa: Crosshair }
+
 export function AssetInspector(props: AssetInspectorProps) {
   const { asset, enemy, onClose, onUpgrades, aaaMove } = props
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    card.current?.scrollIntoView({ block: 'nearest' })
+  }, [asset.id])
   const data = assetCardData(asset, enemy)
   if (!data) return null
+  const Icon = siteIcons[asset.kind]
+  const installed = !enemy && asset.upgrades?.map(upgradeDefinition).find(Boolean)
   const locationDate = enemy && asset.kind==='aaa' && asset.intel==='confirmed'
     ? asset.observedRound ? `Last confirmed R${asset.observedRound}` : 'Last known position' : undefined
   const summary = aaaMove?.placing ? aaaMove.placementHint
     : aaaMove?.staged ? 'Relocation queued'
     : siteReadout(props)
-  return <aside className="site-readout" data-enemy={Boolean(enemy)} aria-label="Selected ground site">
-    <div className="site-readout-body">
-      <div className="site-readout-heading">
-        <b title={data.title}>{data.title}</b>
-        <strong>{Math.round(data.health)}/{data.maxHealth} HP</strong>
-      </div>
-      <progress className="site-health" value={data.health} max={data.maxHealth} aria-label="Site health"/>
-      <small title={summary}>{summary}</small>
-      {locationDate ? <small>{locationDate}</small> : null}
-    </div>
+  return <aside ref={card} className="site-readout" data-enemy={Boolean(enemy)} aria-label="Selected ground site">
+    <header className="flight-heading">
+      <Icon aria-hidden="true"/><b>{data.title}</b>
+      <button type="button" className="site-readout-dismiss" onClick={onClose} aria-label="Close ground site"><X aria-hidden="true"/></button>
+    </header>
+    <div className="flight-condition">{enemy ? 'Enemy' : 'Friendly'}<span>{Math.round(data.health)}/{data.maxHealth} HP</span></div>
+    <progress className="site-health" value={data.health} max={data.maxHealth} aria-label="Site health"/>
+    <div>{summary}</div>
+    {locationDate && <div>{locationDate}</div>}
     {aaaMove ? <button type="button" className="site-upgrade-action" onClick={aaaMove.onAction}>
       {aaaMove.placing ? 'Cancel' : aaaMove.staged ? 'Undo move' : 'Move AAA'}
     </button> : null}
-    {onUpgrades ? <button type="button" className="site-upgrade-action" onClick={onUpgrades}>Upgrades</button> : null}
-    <button type="button" className="site-readout-dismiss" onClick={onClose} aria-label="Close ground site"><X aria-hidden="true"/></button>
+    {onUpgrades ? <button type="button" className="site-upgrade-action" aria-haspopup="dialog" onClick={onUpgrades}>
+      {installed && installed.label !== summary ? installed.label : 'Upgrades'}<ChevronRight aria-hidden="true"/>
+    </button> : null}
   </aside>
 }
 

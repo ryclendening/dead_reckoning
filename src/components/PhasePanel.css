@@ -733,77 +733,56 @@
 .ground-site-label[data-critical="true"] .ground-site-damage-dot { background: #ff8a72; }
 
 .site-readout {
-  --site-readout-accent: var(--readout);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  width: min(240px, 100%);
-  min-height: 46px;
-  padding: 0 0 0 8px;
+  --site-accent: var(--readout);
+  display: grid;
+  gap: 5px;
+  padding: 6px 10px 10px;
   border: 1px solid var(--edge);
-  border-inline-start: 2px solid var(--site-readout-accent);
-  border-radius: 5px;
-  background: var(--glass);
-  color: #f3f4ea;
-  box-shadow: 0 2px 8px #0006;
-  font: 700 14px/1.15 'Barlow Condensed', sans-serif;
-  pointer-events: auto;
-}
-.site-readout:has(.site-upgrade-action) { width: min(286px, 100%); }
-.site-readout[data-enemy="true"] { --site-readout-accent: #f0a696; }
-.site-readout-body { flex: 1; min-width: 0; }
-.site-readout-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-.site-readout-heading b {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.site-readout-body small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.site-readout-heading strong { color: var(--site-readout-accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.site-readout .site-health {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.site-readout-body small { display: block; margin-top: 2px; color: #c5d3c9; font-size: 13px; font-weight: 600; }
-.site-readout button {
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--glass-shadow);
+  color: var(--muted);
+  font: 550 12px/1.3 var(--ui);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
   flex: none;
-  min-width: 44px;
-  min-height: 44px;
+}
+.site-readout[data-enemy="true"] { --site-accent: #ff9780; }
+.site-readout :is(header, .flight-condition, button) { display: flex; align-items: center; gap: 5px; }
+.site-readout header, .site-readout .flight-condition span { color: var(--text); }
+.site-readout svg { width: 16px; height: 16px; flex: none; }
+.site-readout header > svg { color: var(--site-accent); }
+.site-readout button {
   border: 0;
-  padding: 0 6px;
-  background: none;
-  color: inherit;
-  font: inherit;
+  background: transparent;
   cursor: pointer;
+  color: inherit;
+  padding: 0;
+  font: inherit;
 }
+.site-readout .site-readout-dismiss { margin: -4px -6px -4px auto; justify-content: center; min-width: 36px; height: 38px; }
 .site-readout .site-upgrade-action {
-  min-height: 36px;
-  padding-inline: 9px;
-  border: 1px solid color-mix(in srgb, var(--site-readout-accent) 55%, transparent);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--site-readout-accent) 14%, #101b1c);
-  color: var(--site-readout-accent);
-  font-weight: 800;
-  letter-spacing: .03em;
-  box-shadow: inset 0 1px #ffffff12, 0 1px 3px #0005;
-  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+  justify-content: space-between;
+  min-height: 40px;
+  margin-bottom: -6px;
+  border-top: 1px solid var(--edge);
+  color: var(--signal);
+  font-weight: 700;
+  text-align: left;
 }
-.site-readout .site-upgrade-action:hover {
-  border-color: var(--site-readout-accent);
-  background: color-mix(in srgb, var(--site-readout-accent) 24%, #101b1c);
+.site-readout .site-health {
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--edge);
+  accent-color: var(--site-accent);
 }
-.site-readout .site-upgrade-action:active { transform: translateY(1px); }
-.site-readout .site-upgrade-action:focus-visible {
-  outline: 2px solid var(--readout);
-  outline-offset: 2px;
-}
-.site-readout-dismiss { display: grid; place-items: center; }
-.site-readout-dismiss svg { width: 16px; height: 16px; }
+.site-health::-webkit-progress-bar { background: var(--edge); }
+.site-health::-webkit-progress-value { background: var(--site-accent); }
+.site-health::-moz-progress-bar { background: var(--site-accent); }
 
 .resupply-panel .adapt-balance { color: var(--readout); padding-left: 6px; gap: 8px; }
 .resupply-panel .adapt-balance svg { width: 20px; height: 20px; }
@@ -819,10 +798,6 @@
 }
 .resupply-panel .adapt-build-heading svg { width: 18px; }
 .resupply-panel .procure-instruction { font: 500 14px var(--ui); }
-.site-readout { min-height: 64px; width: min(300px, 100%); border-radius: 10px; padding-left: 12px; font-size: 16px; }
-.site-readout:has(.site-upgrade-action) { width: min(350px, 100%); }
-.site-readout .site-readout-body small { white-space: normal; margin-block: 4px; font: 500 12px/1.25 var(--ui); color: var(--muted); }
-.site-readout .site-upgrade-action { color: var(--signal); }
 @media (max-width: 480px) {
   .resupply-panel .adapt-balance { padding-left: 2px; gap: 3px; }
   .resupply-controls .adapt-balance b { font-size: 16px; }
@@ -835,7 +810,7 @@
 }
 
 /* Keep flight selection, upgrades and repair quotes together at the airfield. */
-.planning-roster {
+.map-selection-stack {
   --roster-top: 12px;
   grid-area: 1 / 1;
   align-self: start;
@@ -846,10 +821,31 @@
   margin: var(--roster-top) 0 0 max(10px, env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.map-selection-stack:empty { display: none; }
+.phase-execute .battlefield-workspace { position: relative; }
+.phase-execute .map-selection-stack {
+  position: absolute;
+  top: 0;
+  max-height: calc(100% - var(--roster-top) - 150px);
+}
+.phase-execute .map-selection-stack .execution-chits {
+  position: static;
+  width: 100%;
+  max-height: none;
+  flex: none;
+}
+.planning-roster {
+  min-height: 116px;
+  display: flex;
+  flex-direction: column;
   background: var(--glass);
   border: 1px solid var(--edge);
   border-radius: 12px;
-  box-shadow: var(--glass-shadow);
   color: var(--text);
 }
 .planning-roster > button {
@@ -942,10 +938,10 @@
 .formation-repair small { color: var(--text); font: 500 12px/1.2 var(--ui); }
 .formation-repair:disabled { background: var(--surface); border-color: var(--edge); color: var(--muted); cursor: default; }
 @media (max-width: 760px) {
-  .planning-roster { --roster-top: 66px; width: 176px; margin-left: max(6px, env(safe-area-inset-left)); }
+  .map-selection-stack { --roster-top: 66px; width: 176px; margin-left: max(6px, env(safe-area-inset-left)); }
 }
 @media (max-width: 640px), (max-height: 540px) {
-  .planning-roster { width: 164px; }
+  .map-selection-stack { width: 164px; }
   .planning-roster > button { min-height: 36px; font-size: 15px; padding: 0 8px; }
   .planning-roster > div { gap: 4px; padding: 0 4px 4px; }
   .planning-roster .formation-chip { gap: 3px; padding: 6px; }
@@ -954,15 +950,15 @@
   .flight-heading .formation-role { width: 14px; height: 14px; }
 }
 @media (max-height: 540px) and (min-width: 550px) {
-  .planning-roster { --roster-top: 6px; }
-  .battlefield-workspace:has(.planning-roster) .map-control-stack { left: calc(max(10px, env(safe-area-inset-left)) + 172px); }
+  .map-selection-stack { --roster-top: 6px; }
+  .battlefield-workspace:has(.map-selection-stack:not(:empty)) .map-control-stack { left: calc(max(10px, env(safe-area-inset-left)) + 172px); }
 }
 @media (max-width: 410px) {
   .phase-plan .map-tools > details > summary svg, .phase-plan .map-tools > button svg { display: none; }
 }
 @media (max-width: 345px) {
   .phase-plan .map-tools > details > summary, .game-frame.phase-plan .map-tools > button { padding-inline: 4px; }
-  .planning-roster { width: 150px; }
+  .map-selection-stack { width: 150px; }
   .planning-roster > button { padding-inline: 6px; font-size: 14px; }
   .planning-roster .formation-chip { gap: 2px; padding: 4px 5px; }
   .flight-heading > span svg { display: none; }

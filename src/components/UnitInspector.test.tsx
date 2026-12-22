@@ -19,6 +19,17 @@ describe('expanded tactical cards',()=>{
     expect(html).not.toContain('MISSILES')
   })
 
+  it('keeps site health, dismissal and the installed upgrade together on the card', () => {
+    const radar = createMatch().playerAssets.find(asset => asset.kind === 'radar')!
+    const html = renderToStaticMarkup(<AssetInspector asset={{...radar, upgrades:['wide-scan']}}
+      phase="adapt" seconds={0} onClose={noop} onUpgrades={noop}/>)
+    expect(html).toContain('aria-label="Close ground site"')
+    expect(html).toContain('aria-label="Site health"')
+    expect(html).toContain('aria-haspopup="dialog"')
+    expect(html).toContain('Wide Scan')
+    expect(html).toContain('Scan 8')
+  })
+
   it('keeps site details informational instead of providing another strike-order entry point',()=>{
     const asset={...createMatch().enemyAssets.find(asset=>asset.id==='e-sam')!,intel:'confirmed' as const,hidden:false}
     const html=renderToStaticMarkup(<AssetInspector asset={asset} enemy phase="plan" seconds={0} onClose={noop}/>)
