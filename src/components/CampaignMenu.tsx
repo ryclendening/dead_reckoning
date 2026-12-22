@@ -66,9 +66,12 @@ export function CampaignMenu({ saved, savedOnline = false, onContinueOnline, onC
         </label>)}
       </fieldset>
       <button type="button" className="menu-start" onClick={() => start(missionId)}>
-        START NEW CAMPAIGN <ArrowRight aria-hidden="true"/>
+        START AUTHORED OPERATION <ArrowRight aria-hidden="true"/>
       </button>
-      <button type="button" className="menu-skirmish" onClick={() => start()}>{saved?'REPLACE WITH SKIRMISH':'START SKIRMISH'} · TEN-ROUND BASE RACE</button>
+      <button type="button" className="menu-skirmish" onClick={() => start()}>
+        <span><b>{saved?'REPLACE WITH SKIRMISH':'START SKIRMISH'}</b><small>Ten-round base destruction race</small></span>
+        <ArrowRight aria-hidden="true"/>
+      </button>
       <p className="menu-footnote"><Save aria-hidden="true"/>Progress saves automatically on this device</p>
       {saved && <ConfirmAction dialog={replaceDialog} title="Replace saved campaign?"
         description={`Starting a new campaign on ${selected.label} will replace your round ${saved.round} save on this device.`}
