@@ -201,6 +201,18 @@
 }
 .airfield-aircraft-fan .panel-pager button:disabled { opacity: .55; }
 .airfield-aircraft-fan .panel-pager span { padding: 3px 6px; border-radius: 5px; background: var(--glass); }
+/* On short maps, flank the flights with arrows so the order bar cannot cover a second row. */
+.airfield-aircraft-fan[data-inline-pager="true"] .phase-panel-pages { position: relative; }
+.airfield-aircraft-fan[data-inline-pager="true"] .panel-pager {
+  position: absolute;
+  inset: 0;
+  justify-content: space-between;
+  margin: 0;
+}
+.airfield-aircraft-fan[data-inline-pager="true"] .panel-pager span {
+  position: absolute;
+  clip-path: inset(50%);
+}
 .resupply-content { display: contents; }
 .phase-panel .adapt-placement-drawer {
   display: grid;
@@ -511,7 +523,24 @@
   grid-template-columns: 108px 108px 136px minmax(0, 1fr) var(--primary-width);
 }
 .planning-strip-actions > .planning-done { grid-column: 5; }
-.planning-strip .planning-escort { display: block; width: 100%; }
+.escort-control { display: flex; min-width: 0; }
+.planning-strip .planning-escort { width: 100%; justify-content: space-between; }
+.escort-control[data-active="true"] .planning-escort, .escort-stop {
+  border-color: var(--signal);
+  background: var(--selected);
+  color: var(--signal);
+}
+.escort-control[data-active="true"] .planning-escort { border-radius: 8px 0 0 8px; border-right: 0; }
+.escort-stop {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  padding: 0;
+  border: 1px solid var(--signal);
+  border-radius: 0 8px 8px 0;
+  cursor: pointer;
+}
+.escort-stop svg { width: 18px; height: 18px; }
 .planning-posture { display: flex; gap: 4px; }
 .planning-posture button { flex: 1; }
 .planning-strip:has(.online-commit-first) { grid-template-columns: auto minmax(0, 1fr); }
@@ -958,4 +987,9 @@
   .planning-roster > button { padding-inline: 6px; font-size: 14px; }
   .planning-roster .formation-chip { gap: 2px; padding: 4px 5px; }
   .flight-heading > span svg { display: none; }
+}
+
+@media (max-width: 385px) {
+  .planning-strip .escort-control .planning-escort { padding-inline: 4px; font: 700 15px var(--display); }
+  .escort-control .planning-escort svg { width: 12px; }
 }

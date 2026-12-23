@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createMatch } from '../game/data'
 import { economyQuotesFor, formationRepairQuotes, purchaseEconomyAction } from '../game/economy'
 import type { EconomyTarget, MatchState } from '../game/types'
 import { PurchaseCatalog, type PurchaseCategory } from './PurchaseCatalog'
 import { FormationRoster } from './FormationRoster'
+import * as layout from './usePhoneLayout'
 import { ResupplyPanel } from './ResupplyPanel'
 
 const noop=()=>{}
@@ -129,7 +130,9 @@ describe('Resupply',()=>{
     expect(initial).toContain('Choose one permanent upgrade')
     expect(initial).toContain('No further tiers')
     expect(initial).toContain('class="store-action" disabled="">Select an upgrade')
-    expect(initial).toContain('<optgroup label="Aircraft formations">')
+    expect(initial).toContain('<h4>Ground sites</h4>')
+    expect(initial).toContain('<h4>Aircraft formations</h4>')
+    expect(initial).not.toContain('<select')
     expect(initial).toContain('<b>maintenance wing</b><small>Formation repairs cost $10M less.</small>')
     expect(initial).toMatch(/<b>supply depot<\/b><small>Future completed rounds pay an extra .*?<\/small><\/span><span class="store-offer-price">\$120M<\/span>/)
     const installed = purchaseEconomyAction(match, 'install-supply-depot', { kind: 'asset', id: 'p-base' })
@@ -144,10 +147,26 @@ describe('Resupply',()=>{
   it('opens a formation’s branch directly from its service card target', () => {
     const markup = renderCatalog('Upgrades', state(), { kind: 'squadron', id: 'viper' })
 
-    expect(markup).toContain('value="viper" selected=""')
+    expect(markup).toContain('value="viper" aria-pressed="true"')
     expect(markup).toContain('<b>extended tanks</b><small>Flight range +20%.</small>')
     expect(markup).toContain('<b>precision ordnance</b>')
     expect(markup).not.toContain('<b>maintenance wing</b>')
+  })
+
+  it('offers phone repairs beside upgrades for the selected flight only', () => {
+    const match = state()
+    match.squadrons[0].strength = 55
+    const target = { kind: 'squadron', id: match.squadrons[0].id } as const
+    expect(renderCatalog('Upgrades', match, target)).not.toContain('formation-repair')
+    const phone = vi.spyOn(layout, 'usePhoneLayout').mockReturnValue(true)
+    try {
+      const markup = renderCatalog('Upgrades', match, target)
+      expect(markup).toContain('55% strength')
+      expect(markup).toContain('Repair VIPER 1 · $20M')
+      expect(markup).toContain('Strength 55 → 80 (+25)')
+      expect(markup).toContain('precision ordnance')
+      expect(renderCatalog('Upgrades', match, { kind: 'asset', id: 'p-base' })).not.toContain('formation-repair')
+    } finally { phone.mockRestore() }
   })
 
   it('totals current-round purchases and leaves past spending and income out', () => {

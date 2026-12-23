@@ -1,0 +1,48 @@
+.picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  min-width: 0;
+}
+.picker-trigger span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker-trigger svg, .picker-menu svg { flex: none; width: 16px; height: 16px; }
+.picker-menu[open] {
+  position: fixed;
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  box-shadow: var(--glass-shadow);
+  background: var(--ink);
+  color: var(--text);
+  font: 600 14px/1.2 var(--ui);
+  animation: none;
+}
+.picker-menu::backdrop { background: #020a1038; }
+.picker-menu header, .picker-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.picker-menu header { padding-left: 10px; color: var(--readout); font: 700 18px var(--display); }
+.picker-menu button {
+  min-height: 44px;
+  width: 100%;
+  padding: 6px 10px;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.picker-menu header button { width: 44px; justify-content: center; color: var(--muted); }
+.picker-menu h4, .picker-menu p { margin: 0; padding: 10px; color: var(--muted); }
+.picker-menu h4 { border-top: 1px solid var(--rule); font: 600 12px var(--ui); }
+.picker-menu button:is(:hover, :focus-visible) { background: var(--surface); }
+.picker-menu button[aria-pressed="true"] { border-color: var(--signal); background: var(--selected); color: var(--signal); }

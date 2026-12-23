@@ -5,6 +5,9 @@ import { economyQuotesFor } from '../game/economy'
 import { formatCash } from '../game/economyRules'
 import type { EconomyActionQuote, EconomyTarget, MatchState } from '../game/types'
 import { upgradesFor } from '../game/upgrades'
+import { GamePicker } from './GamePicker'
+import { RepairButton } from './FormationRoster'
+import { usePhoneLayout } from './usePhoneLayout'
 import './PurchaseCatalog.css'
 
 const categories = ['Aircraft', 'Ground', 'Upgrades'] as const
@@ -106,6 +109,15 @@ export function PurchaseCatalog({ guided, category, quotes, match, busy, initial
   const showUpgrades = category === 'Upgrades'
   const owners = showUpgrades ? upgradeTargets(match) : []
   const owner = owners.find(item => item.target.id === upgradeTargetId) ?? owners[0]
+  const phoneLayout = usePhoneLayout()
+  const serviceFlight = phoneLayout && owner?.target.kind === 'squadron'
+    ? match.squadrons.find(flight => flight.id === owner.target.id) : undefined
+  const repair = serviceFlight && owner ? economyQuotesFor(match, owner.target).find(quote => quote.id === 'repair-formation') : undefined
+  const choices = owners.map(item => ({
+    id: item.target.id,
+    label: item.name + (item.installed.length ? ' · Upgraded' : ''),
+    group: item.target.kind === 'asset' ? 'Ground sites' : 'Aircraft formations',
+  }))
   const offers = showUpgrades ? upgradeOffers(match, owner) : storeOffers(category, quotes)
   const selectedUpgradeId = upgradeChoice?.targetId === owner?.target.id ? upgradeChoice?.offerId : undefined
   const selectedId = showUpgrades ? selectedUpgradeId : selectedIds[category]
@@ -142,23 +154,16 @@ export function PurchaseCatalog({ guided, category, quotes, match, busy, initial
           <ul>{purchases.map(entry => <li key={entry.id}><span>{entry.label.toLowerCase()}</span><strong>{formatCash(entry.amount)}</strong></li>)}</ul>
         </section> : <div className={showUpgrades ? 'store-upgrades' : 'store-catalog'}>
           {showUpgrades ? <>
-            <label className="store-root">
-              <span>Upgrade target</span>
-              <select value={owner?.target.id ?? ''} disabled={!owners.length || busy} onChange={event => {
-                setUpgradeTargetId(event.target.value)
-                setUpgradeChoice(undefined)
-              }}>
-                {!owners.length ? <option value="">No eligible units</option> : null}
-                {(['asset', 'squadron'] as const).map(kind => {
-                  const targets = owners.filter(item => item.target.kind === kind)
-                  return targets.length ? <optgroup key={kind} label={kind === 'asset' ? 'Ground sites' : 'Aircraft formations'}>
-                    {targets.map(item => <option key={item.target.id} value={item.target.id}>
-                      {item.name}{item.installed.length ? ' · Upgraded' : ''}
-                    </option>)}
-                  </optgroup> : null
-                })}
-              </select>
-            </label>
+            <div className="store-root">
+              <span>Upgrade target{serviceFlight && ` · ${Math.round(serviceFlight.strength ?? 100)}% strength`}</span>
+              <GamePicker label="Upgrade target" value={owner?.target.id} disabled={!owners.length || busy}
+                trigger={choices.find(choice => choice.id === owner?.target.id)?.label ?? 'No eligible units'}
+                choices={choices} onChange={id => {
+                  setUpgradeTargetId(id)
+                  setUpgradeChoice(undefined)
+                }}/>
+              {serviceFlight && repair && <RepairButton callsign={serviceFlight.callsign} repair={repair} busy={busy} onRepair={onChoose}/>}
+            </div>
             {owner ? <>
               <p className="store-upgrade-rule">{installed ? 'Fully upgraded' : 'Choose one permanent upgrade'}<span>No further tiers</span></p>
               <svg className="store-fork" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true">

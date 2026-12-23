@@ -24,8 +24,9 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
   plan: {
     title: 'Planning',
     tips: [
-      ['Choose a formation', 'Tap a runway or its aircraft count to open the side list. Choose a flight, plot its route, then select the next flight to confirm and switch. Done confirms the last route. Use Airfield to find a runway. Flights without orders stay grounded. Tap the runway itself to set a destination while editing.'],
-      ['Fighter orders', 'Plot a patrol on the map. For Protect, click the last waypoint, then click the ring edge. On a touch screen, drag from the last waypoint and release at the edge. Use the P marker to resize an existing ring. Drag open map space to pan. Select a friendly airfield for Transit or use Escort for a flight with a confirmed order.'],
+      ['Choose a formation', 'Tap a runway or its aircraft count to see its flights. On phones, tap the count again to switch flights while plotting. Choose a flight, plot its route, then select the next flight to confirm and switch. Done confirms the last route. Use Airfield to find a runway. Flights without orders stay grounded. Tap the runway itself to set a destination while editing.'],
+      ['Fighter orders', 'Plot a patrol on the map. For Protect, click the last waypoint, then click the ring edge. On a touch screen, drag from the last waypoint and release at the edge. Use the P marker to resize an existing ring. Drag open map space to pan. Select a friendly airfield for Transit.'],
+      ['Escort a flight', 'Confirm another flight first. Tap “Escort off” and choose its callsign. Tap the × beside “Escort on” or choose “Stop escort” to restore your previous route.'],
       ['Hunting and patrol time', 'The solid Protect ring marks the area to hold. Forward Patrol follows the arrows, chases radar contacts inside the shaded band, and can chase visible aircraft beyond it. Fighters repeat the patrol until they need the remaining fuel to land. Escorts also leave when the flight they’re protecting turns back.'],
       ['Inspect a site', 'Tap a site to see HP and status. A recovered Survey Pod flight reveals the site’s range ring, dated to the round it was surveyed.'],
       defenseCoverageTip,
@@ -66,7 +67,7 @@ const help: Record<PlayPhase, { title: string; tips: [string, string][]; online?
       defenseCoverageTip,
       territoryBordersTip,
       ['Preview a defense site', 'The dashed green perimeter shows combined weapon coverage if you build at the previewed hex.'],
-      ['Service aircraft', 'Tap an airfield’s aircraft count to see each flight’s strength. Tap a flight to view its upgrades. An amber dot marks a field with repairs available. Repair shows the cost and strength gain. Ground site damage persists. SAM missiles replenish each round.'],
+      ['Service aircraft', 'Tap an airfield’s aircraft count to see its flights. Tap a flight for upgrades. On phones, this also shows strength and repairs. An amber dot marks a field with repairs available. Repair shows the cost and strength gain. Ground site damage persists. SAM missiles replenish each round.'],
       ['Prepare to launch', 'You can plan the next round even with no aircraft. A forward base holds up to two formations.'],
     ],
   },
