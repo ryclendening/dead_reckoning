@@ -117,11 +117,34 @@ describe('map-first planning shelf', () => {
     expect(markup).toContain('VIPER 1 ·')
     expect(markup).not.toContain('formation-chip')
     expect(markup).toContain('aria-label="Undo last waypoint"')
-    expect(markup).toContain('aria-label="Escort flight"')
+    expect(markup).toContain('aria-label="Escort flight, Escort off"')
     expect(markup).toMatch(/disabled=""[^>]*aria-label="Edit return route"/)
     expect(markup).toContain('RAVEN 3')
     expect(markup).not.toContain('Select targets')
-    expect(markup.match(/<select/g)).toHaveLength(1)
+    expect(markup).not.toContain('<select')
+    expect(markup).toContain('aria-haspopup="dialog"')
+    expect(markup).not.toContain('Stop escort')
+    expect(markup).not.toContain('FALCON 2')
+  })
+
+  it('names the escorted flight and offers a direct stop button and a menu action', () => {
+    const match = createMatch()
+    const fighter = { ...match.squadrons[0], protectedTargetId: 'raven', mission: 'defensive-cap' as const }
+    const markup = renderToStaticMarkup(<CommandShelf {...common} squadrons={match.squadrons}
+      squadron={fighter} step="route" reviewedIds={new Set(['raven'])}/>)
+    expect(markup).toContain('Escorting RAVEN 3')
+    expect(markup).toContain('Escort flight, Escort on')
+    expect(markup).toContain('value="raven" aria-pressed="true"')
+    expect(markup).toContain('>Stop escort</button>')
+    expect(markup).toContain('aria-label="Stop escort"')
+  })
+
+  it('explains why escort is unavailable until another flight is confirmed', () => {
+    const match = createMatch()
+    const markup = renderToStaticMarkup(<CommandShelf {...common} squadrons={match.squadrons}
+      squadron={match.squadrons[0]} step="route" reviewedIds={new Set(['viper'])}/>)
+    expect(markup).toContain('Confirm another flight first.')
+    expect(markup).not.toContain('class="picker-choice"')
   })
 
   it('distinguishes waypoint undo from both leg switches when text labels are hidden', () => {

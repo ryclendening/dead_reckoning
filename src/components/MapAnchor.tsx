@@ -51,7 +51,7 @@ export function calloutPosition(target: Rect, bounds: Rect, w: number, h: number
 }
 
 const floating = [
-  '.map-tools', '.map-tools details[open] > div', '.map-selection-stack', '.airfield-aircraft-count',
+  '.map-tools', '.map-tools details[open] > div', '.map-selection-stack', '.airfield-aircraft-count', '.airfield-aircraft-fan',
   '.ground-site-label', '.unit-inspector', '.execution-shelf', '.execution-detail', '.execution-roster',
   '.execution-chits', '.execute-view-controls', '.phase-panel-footer', '.deployment-sites',
 ].join(',')

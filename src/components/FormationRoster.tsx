@@ -89,12 +89,19 @@ function FlightCard({ flight, selected, planned, restricted, service, onSelect }
         {status}{service && !trapped ? <ChevronRight aria-hidden="true"/> : null}
       </span>
     </button>
-    {service && repair ? <button type="button" className="formation-repair" disabled={service.busy || !repair.eligible}
-      aria-label={`Repair ${flight.callsign} · ${formatCash(repair.cost)}. ${repair.detail} ${repair.reason ?? ''}`}
-      onClick={() => service.onRepair(repair)}>
-      <span><Wrench aria-hidden="true"/>Repair · {formatCash(repair.cost)}</span>
-      <small>{repair.detail}</small>
-      {repair.reason && <small>{repair.reason}</small>}
-    </button> : null}
+    {service && repair ? <RepairButton callsign={flight.callsign} repair={repair} busy={service.busy} onRepair={service.onRepair}/> : null}
   </div>
+}
+
+export function RepairButton({ callsign, repair, busy, onRepair }: Pick<Service, 'busy' | 'onRepair'> & {
+  callsign: string
+  repair: EconomyActionQuote
+}) {
+  return <button type="button" className="formation-repair" disabled={busy || !repair.eligible}
+    aria-label={`Repair ${callsign} · ${formatCash(repair.cost)}. ${repair.detail} ${repair.reason ?? ''}`}
+    onClick={() => onRepair(repair)}>
+    <span><Wrench aria-hidden="true"/>Repair · {formatCash(repair.cost)}</span>
+    <small>{repair.detail}</small>
+    {repair.reason && <small>{repair.reason}</small>}
+  </button>
 }

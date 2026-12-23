@@ -104,7 +104,7 @@ describe('planning side list', () => {
       reviewedIds={props.reviewedIds} reviewedCount={1} totalCount={3} onClear={noop} onCommit={noop}
       onClose={noop} trainingOrder="escort" doneDisabled/>)
     expect(shelf).toMatch(/planning-done" disabled=""/)
-    expect(shelf).toContain('>RAVEN 3</option>')
+    expect(shelf).toContain('>RAVEN 3</button>')
   })
 })
 

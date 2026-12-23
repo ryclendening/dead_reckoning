@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { GamePicker } from './GamePicker'
 import { ConfirmAction } from './ConfirmAction'
 import { PhaseHelp } from './PhaseHelp'
 import { ClipboardList, Menu, X, Plane, PlaneLanding, PlaneTakeoff, Fuel, AlertTriangle, Bomb as BombIcon, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, Eye, List, LocateFixed, RotateCcw, Trash2, Undo2 } from 'lucide-react'
@@ -80,7 +81,7 @@ interface CommandShelfProps {
   routeBudget?: RouteBudget
   editingReturn?: boolean
   onRouteLegChange?: (leg:'route'|'return')=>void
-  onProtectFlight?: (id:string)=>void
+  onProtectFlight?: (id:string|undefined)=>void
   onReconPosture?: (posture:ReconPosture)=>void
   onClear: ()=>void
   onUndoWaypoint?: ()=>void
@@ -111,12 +112,14 @@ export function CommandShelf({
   const hasRoute=squadron.route.length>=2
   const strikeTarget=groundTargets.find(asset=>asset.id===squadron.strikeTargetId)
   const eligibleEscorts=squadrons.filter(item=>item.id!==squadron.id&&reviewedIds.has(item.id)&&item.aircraft>0)
+  const escortId=squadron.protectedTargetId
+  const escorted=squadrons.find(flight=>flight.id===escortId)
   const routeStatus=trainingOrder==='escort'&&!squadron.protectedTargetId?'Select Escort':trainingOrder==='strike'&&!strikeTarget?'Tap enemy runway':editingReturn?'Return'
     :trainingOrder==='protect'&&squadron.protectRadius===undefined?hasRoute?'Draw Protect ring':'Tap the pass'
     :isBomber?`Bomb · ${squadron.bombingTargets?.length??0} / 3`
     :strikeTarget?`Strike · ${strikeTarget.name??strikeTarget.kind.toUpperCase()}`
     :squadron.protectRadius!==undefined?`Protect · ${squadron.protectRadius.toFixed(1)} units`
-    :squadron.protectedTargetId?'Escort'
+    :escortId?`Escorting ${escorted?.callsign??'flight'}`
     :hasRoute?templateFor(squadron.mission).label
     :isFighter?'Tap to plot patrol':'Tap to plot recon'
   const confirmGroundOnly = !reviewedCount && totalCount > 0
@@ -149,11 +152,16 @@ export function CommandShelf({
           {editingReturn?<PlaneTakeoff/>:<PlaneLanding/>}
           <span>{editingReturn?'Outbound':'Return'}</span>
         </button>
-        {isFighter&&!editingReturn&&(!trainingOrder||trainingOrder==='escort')?<select className="planning-escort" aria-label="Escort flight" value={squadron.protectedTargetId??''} onChange={event=>onProtectFlight?.(event.target.value)}>
-          <option value="" disabled>Escort</option>
-          {eligibleEscorts.map(flight=><option key={flight.id} value={flight.id}>{flight.callsign}</option>)}
-          {!eligibleEscorts.length?<option disabled>Confirm another flight first</option>:null}
-        </select>:null}
+        {isFighter&&!editingReturn&&(!trainingOrder||trainingOrder==='escort')?<div className="escort-control" data-active={!!escortId}>
+          <GamePicker className="planning-escort" label="Escort flight" value={escortId}
+            trigger={escortId?'Escort on':'Escort off'} empty="Confirm another flight first."
+            choices={[
+              ...(escortId?[{id:'',label:'Stop escort'}]:[]),
+              ...eligibleEscorts.map(flight=>({id:flight.id,label:flight.callsign})),
+            ]} onChange={id=>onProtectFlight?.(id||undefined)}/>
+          {escortId && <button type="button" className="escort-stop" aria-label="Stop escort" title="Stop escort"
+            onClick={()=>onProtectFlight?.(undefined)}><X aria-hidden="true"/></button>}
+        </div>:null}
         {squadron.role==='recon'&&!editingReturn?<div className="planning-posture" role="group" aria-label="Recon posture">
           <button type="button" aria-pressed={squadron.reconPosture!=='conservative'} onClick={()=>onReconPosture?.('aggressive')}>Aggressive</button>
           <button type="button" aria-pressed={squadron.reconPosture==='conservative'} onClick={()=>onReconPosture?.('conservative')}>Passive</button>

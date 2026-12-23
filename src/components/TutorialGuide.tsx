@@ -100,7 +100,7 @@ function planning(state: GuideState): Lesson {
   const home = match.playerAssets.find(site => site.kind === 'base')!
   const fob = match.playerAssets.find(site => site.kind === 'fob')
   const locateHome = { label: 'Center on home', point: home.position }
-  const pickFlight = rosterOpen ? '.planning-roster .formation-chip:enabled' : '.airfield-aircraft-count[data-home="true"]'
+  const pickFlight = rosterOpen ? ':is(.planning-roster, .airfield-aircraft-fan) .formation-chip:enabled' : '.airfield-aircraft-count[data-home="true"]'
   const done = '.planning-done'
   const commit = '.planning-strip .shelf-primary'
   if (returning) return {
@@ -175,9 +175,9 @@ function planning(state: GuideState): Lesson {
     }
     return {
       title: `Select ${name}`, control: pickFlight,
-      pages: [base ? 'Choose your strike fighter in the side list. It can fire from six map units away.'
-        : order === 'escort' ? 'RAVEN’s check mark means its order is saved. Switch to VIPER in the list without moving the map.'
-        : 'Choose the scout in the side list. It must spot the runway and land before fighters can target it next round.'],
+      pages: [base ? 'Choose your strike fighter. It can fire from six map units away.'
+        : order === 'escort' ? 'RAVEN’s check mark means its order is saved. Select VIPER to escort it.'
+        : 'Choose the scout. It must spot the runway and land before fighters can target it next round.'],
     }
   }
   if (!base && editing.role === 'recon') {
@@ -214,7 +214,7 @@ function planning(state: GuideState): Lesson {
   }
   return {
     title: 'Escort the scout', control: '.planning-escort',
-    pages: ['An escort protects a flight with a confirmed route. Open Escort and choose RAVEN 3.'],
+    pages: ['An escort protects a flight with a confirmed route. Tap “Escort off” and choose RAVEN 3.'],
   }
 }
 
@@ -328,7 +328,7 @@ export function campaignLesson(state: GuideState & { available: boolean; invalid
             : 'Commit round to let your ground defenses fight and collect round pay for Resupply.'],
         }
         return rosterOpen
-          ? { title: 'Choose a flight', control: '.planning-roster .formation-chip:enabled',
+          ? { title: 'Choose a flight', control: ':is(.planning-roster, .airfield-aircraft-fan) .formation-chip:enabled',
               pages: ['Select a formation to plot its route. Recon can spot enemy sites from farther away than fighters.'] }
           : { title: 'Find your aircraft', control: '.airfield-aircraft-count',
               pages: ['Tap the aircraft count at a runway to open its flight list. You can also use Airfield to find a runway.'] }

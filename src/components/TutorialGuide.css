@@ -91,7 +91,7 @@
   .resupply-controls button, [data-next="true"]
 ):enabled,
 .game-frame[data-training="base"] .airfield-aircraft-count[data-home="true"],
-.game-frame[data-training="flight"] .planning-roster .formation-chip:enabled,
+.game-frame[data-training="flight"] :is(.planning-roster, .airfield-aircraft-fan) .formation-chip:enabled,
 .game-frame[data-training="escort"] .planning-escort,
 .game-frame[data-training="done"] .planning-done:enabled,
 .game-frame[data-training] .tutorial-guide .tutorial-locate:last-child {
@@ -99,7 +99,7 @@
   outline-offset: -3px;
   box-shadow: 0 0 0 2px #241907, 0 0 12px #ffbd5855;
 }
-.game-frame[data-training] :is(.site-chip, .planning-roster .formation-chip, .store-offer, .store-tabs button, .phase-panel-footer button):disabled {
+.game-frame[data-training] :is(.site-chip, .formation-chip, .store-offer, .store-tabs button, .phase-panel-footer button):disabled {
   opacity: .4;
   cursor: default;
 }
